@@ -6,6 +6,7 @@ members = [
     "crates/core-pdf",
     "crates/core-archive",
     "crates/core-docs",
+    "crates/core-convert",
     "crates/wasm-bridge",
     "src-tauri",
 ]

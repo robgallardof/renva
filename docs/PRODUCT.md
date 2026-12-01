@@ -1,22 +1,26 @@
 # Renva — Product Direction
 
-**Objective:** A free, local-first universal file converter, compressor, and PDF toolkit built on a single pure-Rust core compiled to both **Tauri v2 Desktop** and **WebAssembly (Web & Mobile PWA)** — with zero cloud uploads, zero accounts, and honest technical limits.
+**Objective:** A free, local-first universal file converter, lossless HD image studio, and visual PDF toolkit built on a single pure-Rust core compiled to both **Tauri v2 Desktop** and **WebAssembly (Web & Mobile PWA)** — with zero cloud uploads, zero accounts, and honest technical limits.
 
-## Implemented in Phase 0 / Initial Foundation
+## Implemented Capabilities
 
-- **Smart Drop & File Inspector (`core-domain`)**: Detects real formats via magic bytes (reporting extension mismatches), computes SHA-256 hashes, and routes files to compatible tools.
-- **Image Converter & Compressor (`core-image`)**: PNG, JPEG, WebP, ICO, BMP, and GIF conversion, JPEG quality control, proportional resize, rotation, grayscale, automatic EXIF metadata stripping, batch processing, and ZIP bundle export.
-- **PDF Structural Toolkit (`core-pdf`)**: Inspect page counts/metadata, merge multiple PDFs, extract/split/rotate pages by range, and build multi-page PDFs from images.
-- **Archive & ZIP Compressor (`core-archive`)**: Create compressed ZIP bundles (level 0–9), inspect archive entries, and safely extract files with Zip Slip and size-limit protection.
-- **Data & Markdown Converter (`core-docs`)**: Deterministic JSON ↔ YAML ↔ CSV ↔ TOML conversion and GFM Markdown → HTML rendering.
-- **Dual Execution Engine**: Runs natively via Tauri v2 on Desktop and via a Rust WASM Web Worker on Web and Mobile PWA (`320px+` responsive UI, ES/EN, Dark/Light).
+- **Universal Multi-Format Converter (`core-domain` + `core-convert` + `media-convert.ts`)**:
+  - Content & magic-byte detection (including OOXML/ODF/EPUB ZIP container inspection and mismatched-extension warnings), SHA-256 hashing, and batch `any → any` conversion across 40+ extensions.
+  - Supports Images (`PNG`, `JPG`, `WebP`, `SVG`, `GIF`, `BMP`, `ICO`, `TIFF`, `TGA`, `QOI`, `PNM/PPM`, `DDS`, `HDR`), Documents & Ebooks (`PDF`, `DOCX`, `PPTX`, `ODT`, `EPUB`, `RTF`, `MD`, `HTML`, `TXT`), Spreadsheets (`XLSX`, `ODS`), Data & Config (`JSON`, `YAML`, `TOML`, `XML`, `CSV`, `TSV`, `INI`, `ENV`, `NDJSON`), Archives (`ZIP`, `TAR`, `TAR.GZ`, `GZ`), and local browser Audio/Video decoding (`MP3`, `WAV`, `OGG`, `FLAC`, `M4A`, `MP4`, `WebM`, `MOV` → `WAV`/`AIFF`/`RAW` and video keyframes).
+- **Lossless HD Image Studio (`core-image`)**:
+  - Mathematically lossless optimal PNG (`Best` deflate + `Adaptive` filtering + automatic `L8`/`La8`/`Rgb8`/`Rgba8` packing) and lossless WebP, plus JPEG target max-KB solver and custom background fill for transparent images.
+  - Lanczos3 resize & `0.5x–4x (4K)` HD upscale with crisp post-upscale edge recovery, one-click **Auto Enhance HD** (1%–99% auto-levels + vibrance + unsharp mask), edge-preserving bilateral denoise, sharpen, brightness/contrast/saturation, SVG rasterization (`resvg`), interactive before/after comparison slider, EXIF stripping, and 7-asset Favicon Pack ZIP export.
+- **PDF Toolkit & Visual Editor (`core-pdf` + local `pdfjs-dist` worker)**:
+  - Merge PDFs, thumbnail-based visual page organizer (reorder, rotate, drop), interactive mouse/touch Visual PDF Editor (Draw/Sign, Text, Highlight, Redact, Diagonal Watermark, Page Numbers, Undo), `PDF → PNG/JPG/WebP` rendering, `Images → PDF`, PDF image/stream compression, metadata editing/stripping, text/Markdown extraction, and `PDF → Word (.docx)` with explicit scanned-PDF warnings.
+- **Offline PWA & Reusable Batch Pipelines**:
+  - Offline Service Worker (`public/sw.js`) caching the app shell and compiled `.wasm` bundle, plus reusable multi-step pipelines persisted in `localStorage`.
+  - Bilingual (ES/EN), Dark/Light themes, and zero-overflow responsive navigation down to `320px`.
 
-## Planned Phases
+## Remaining Roadmap
 
-| Phase | Deliverables | Acceptance criteria |
+| Phase | Pending Deliverables | Notes |
 | --- | --- | --- |
-| **Phase 1 (Complete Image & PDF)** | SVG → raster (`resvg`), AVIF support, visual before/after compression slider, crop/watermark, PDF page thumbnails & PDF → PNG/JPG/WebP rendering worker, drag-and-drop page reordering. | Real fixtures tested in native Rust, WASM Worker, and Playwright desktop + mobile. |
-| **Phase 2 (Visual PDF Editor & Docs)** | Interactive PDF editor (text, highlight, freehand draw, handwritten/image signature, watermark, page numbers, true redaction), PDF compression, password protect/unlock, PDF → DOCX/Markdown/Text with honest layout warnings, Markdown/HTML → PDF/DOCX. | Validated output PDFs and `.docx` files with visible lossy-conversion reports. |
-| **Phase 3 (Mobile PWA Offline, Pipelines & Tauri Mobile)** | Offline Service Worker caching WASM assets, reusable multi-step batch pipelines, Tauri v2 Android/iOS packaging. | Verified offline PWA run on narrow viewports + Android build check. |
-| **Phase 4 (Optional On-Demand Modules)** | Local OCR (Tesseract WASM ES/EN downloaded on demand) and optional audio/video media tools. | Base bundle stays lightweight until user opts in. |
-| **Phase 5 (Distribution & Releases)** | Modern Windows installer + auto-updater + GitHub Releases with SHA-256 + public Web/Mobile PWA deployment. | Reproducible CI release artifacts and checksums. |
+| **Image & PDF Polish** | Pure-Rust AVIF encoding, PDF password encrypt/decrypt, interactive visual crop box overlay. | Not yet implemented; never claimed in UI. |
+| **Phase 3 (Tauri Mobile)** | Tauri v2 Android (`tauri android init` / APK) & iOS packaging. | Mobile PWA + offline Service Worker are already implemented and verified. |
+| **Phase 4 (Optional On-Demand Modules)** | Local OCR (Tesseract WASM ES/EN downloaded on demand for scanned PDFs) and optional full video transcoding (`ffmpeg.wasm` / native FFmpeg opt-in). | Base bundle stays lightweight until user opts in. |
+| **Phase 5 (Distribution & Releases)** | Windows NSIS/MSI installer, in-app GitHub Releases updater, SHA-256 checksums, and public Web/Mobile PWA deployment. | Reproducible CI release workflow. |

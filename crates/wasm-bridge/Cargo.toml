@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 js-sys = "0.3"
 renva-core-archive = { path = "../core-archive" }
+renva-core-convert = { path = "../core-convert" }
 renva-core-docs = { path = "../core-docs" }
 renva-core-domain = { path = "../core-domain" }
 renva-core-image = { path = "../core-image" }

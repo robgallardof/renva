@@ -1,21 +1,34 @@
 import init, {
+  apply_pdf_annotations_wasm,
+  compress_pdf_wasm,
   convert_data_wasm,
+  convert_file_wasm,
   convert_image_wasm,
   create_zip_wasm,
   detect_file,
   extract_pdf_pages_wasm,
+  extract_pdf_text_wasm,
   extract_zip_wasm,
+  generate_favicon_pack_wasm,
   images_to_pdf_wasm,
   inspect_pdf_wasm,
   list_zip_wasm,
+  markdown_to_docx_wasm,
   markdown_to_html_wasm,
   merge_pdfs_wasm,
+  pdf_to_docx_wasm,
+  text_to_pdf_wasm,
+  update_pdf_metadata_wasm,
 } from "../wasm-pkg/renva_wasm_bridge.js";
 
 let ready: Promise<unknown> | null = null;
 function ensureReady() {
   if (!ready) ready = init();
   return ready;
+}
+
+function toBytes(value: number[] | Uint8Array): Uint8Array {
+  return value instanceof Uint8Array ? value : new Uint8Array(value);
 }
 
 type WorkerRequest = {
@@ -40,12 +53,27 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         const raw = convert_image_wasm(bytes, JSON.stringify(options)) as {
           bytes: number[] | Uint8Array;
         };
-        result = { ...raw, bytes: raw.bytes instanceof Uint8Array ? raw.bytes : new Uint8Array(raw.bytes) };
+        result = { ...raw, bytes: toBytes(raw.bytes) };
+        break;
+      }
+      case "generateFaviconPack": {
+        const { bytes, appName } = payload as { bytes: Uint8Array; appName: string };
+        const raw = generate_favicon_pack_wasm(bytes, appName) as {
+          name: string;
+          mime: string;
+          bytes: number[] | Uint8Array;
+        }[];
+        result = raw.map((item) => ({ ...item, bytes: toBytes(item.bytes) }));
         break;
       }
       case "inspectPdf": {
         const { bytes } = payload as { bytes: Uint8Array };
         result = inspect_pdf_wasm(bytes);
+        break;
+      }
+      case "updatePdfMetadata": {
+        const { bytes, patch } = payload as { bytes: Uint8Array; patch: unknown };
+        result = update_pdf_metadata_wasm(bytes, JSON.stringify(patch));
         break;
       }
       case "mergePdfs": {
@@ -67,6 +95,33 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         result = images_to_pdf_wasm(files);
         break;
       }
+      case "compressPdf": {
+        const { bytes, imageQuality } = payload as { bytes: Uint8Array; imageQuality: number };
+        const raw = compress_pdf_wasm(bytes, imageQuality) as { bytes: number[] | Uint8Array };
+        result = { ...raw, bytes: toBytes(raw.bytes) };
+        break;
+      }
+      case "extractPdfText": {
+        const { bytes } = payload as { bytes: Uint8Array };
+        result = extract_pdf_text_wasm(bytes);
+        break;
+      }
+      case "pdfToDocx": {
+        const { bytes, title } = payload as { bytes: Uint8Array; title?: string };
+        const raw = pdf_to_docx_wasm(bytes, title) as { bytes: number[] | Uint8Array };
+        result = { ...raw, bytes: toBytes(raw.bytes) };
+        break;
+      }
+      case "textToPdf": {
+        const { text, title } = payload as { text: string; title?: string };
+        result = text_to_pdf_wasm(text, title);
+        break;
+      }
+      case "applyPdfAnnotations": {
+        const { bytes, edits } = payload as { bytes: Uint8Array; edits: unknown };
+        result = apply_pdf_annotations_wasm(bytes, JSON.stringify(edits));
+        break;
+      }
       case "listZip": {
         const { bytes } = payload as { bytes: Uint8Array };
         result = list_zip_wasm(bytes);
@@ -86,7 +141,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       case "extractZip": {
         const { bytes, maxTotalBytes } = payload as { bytes: Uint8Array; maxTotalBytes: number };
         const raw = extract_zip_wasm(bytes, maxTotalBytes) as { name: string; bytes: number[] }[];
-        result = raw.map((item) => ({ name: item.name, bytes: new Uint8Array(item.bytes) }));
+        result = raw.map((item) => ({ name: item.name, bytes: toBytes(item.bytes) }));
         break;
       }
       case "convertData": {
@@ -102,6 +157,24 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       case "markdownToHtml": {
         const { input } = payload as { input: string };
         result = markdown_to_html_wasm(input);
+        break;
+      }
+      case "markdownToDocx": {
+        const { input, title } = payload as { input: string; title?: string };
+        result = markdown_to_docx_wasm(input, title);
+        break;
+      }
+      case "convertFile": {
+        const { bytes, filename, targetExt, options } = payload as {
+          bytes: Uint8Array;
+          filename: string;
+          targetExt: string;
+          options: unknown;
+        };
+        const raw = convert_file_wasm(bytes, filename, targetExt, JSON.stringify(options ?? {})) as {
+          bytes: number[] | Uint8Array;
+        };
+        result = { ...raw, bytes: toBytes(raw.bytes) };
         break;
       }
       default:

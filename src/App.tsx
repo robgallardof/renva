@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   Archive,
+  ArrowLeft,
+  ArrowRight,
   Check,
   Code2,
   Copy,
@@ -13,21 +15,24 @@ import {
   Layers,
   LoaderCircle,
   Moon,
+  RotateCw,
   ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
-  Upload,
+  Workflow,
 } from "lucide-react";
 import { engine } from "./engine";
 import type {
   ArchiveEntryInfo,
   ArchiveFileInput,
+  CompressionMode,
   DataFormat,
-  DetectedFile,
   ImageFormatTarget,
   ImageOutput,
+  PdfCompressOutput,
   PdfInfo,
+  PdfTextExtraction,
   ToolAction,
 } from "./engine/types";
 import {
@@ -37,19 +42,57 @@ import {
   replaceExtension,
   savingsPercent,
 } from "./lib/format";
+import {
+  renderPdfPagesToImages,
+  renderPdfThumbnails,
+  type RenderedPdfPage,
+} from "./lib/pdf-render";
+import ImageCompareSlider from "./components/ImageCompareSlider";
+import PdfEditor from "./components/PdfEditor";
+import PipelineRunner from "./components/PipelineRunner";
+import UniversalConverter from "./components/UniversalConverter";
 
-type Tab = "home" | "images" | "pdf" | "archive" | "data";
+type Tab = "home" | "images" | "pdf" | "archive" | "data" | "pipelines";
+type PdfMode = "merge" | "organize" | "editor" | "toImages" | "images" | "tools";
 type LoadedFile = { id: string; name: string; bytes: Uint8Array };
 type ConvertedImageItem = {
   id: string;
   sourceName: string;
   outputName: string;
+  beforeUrl: string;
+  afterUrl: string;
   output: ImageOutput;
-  previewUrl: string;
+};
+type OrganizerPage = {
+  page: number;
+  dataUrl: string;
+  rotation: number;
+  keep: boolean;
 };
 
-const imageFormats: ImageFormatTarget[] = ["webp", "png", "jpeg", "ico", "bmp", "gif"];
-const dataFormats: DataFormat[] = ["json", "yaml", "csv", "toml"];
+const imageFormats: ImageFormatTarget[] = [
+  "webp",
+  "png",
+  "jpeg",
+  "gif",
+  "bmp",
+  "ico",
+  "tiff",
+  "tga",
+  "qoi",
+  "pnm",
+];
+const dataFormats: DataFormat[] = [
+  "json",
+  "yaml",
+  "toml",
+  "xml",
+  "csv",
+  "tsv",
+  "ini",
+  "env",
+  "ndjson",
+];
 
 async function readBrowserFiles(fileList: FileList | null): Promise<LoadedFile[]> {
   if (!fileList || fileList.length === 0) return [];
@@ -62,6 +105,12 @@ async function readBrowserFiles(fileList: FileList | null): Promise<LoadedFile[]
   );
 }
 
+function bytesToBlobUrl(bytes: Uint8Array, mime: string) {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return URL.createObjectURL(new Blob([copy], { type: mime }));
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const [theme, setTheme] = useState<"dark" | "light">(() =>
@@ -72,26 +121,47 @@ export default function App() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
-  // Home smart drop state
-  const [inspected, setInspected] = useState<{ file: LoadedFile; info: DetectedFile } | null>(null);
-
-  // Image studio state
+  // Image Studio
   const [imageFiles, setImageFiles] = useState<LoadedFile[]>([]);
-  const [targetFormat, setTargetFormat] = useState<ImageFormatTarget>("webp");
-  const [quality, setQuality] = useState(85);
+  const [targetFormat, setTargetFormat] = useState<ImageFormatTarget>("png");
+  const [compressionMode, setCompressionMode] = useState<CompressionMode>("lossless");
+  const [quality, setQuality] = useState(92);
+  const [targetMaxKb, setTargetMaxKb] = useState("");
+  const [scaleFactor, setScaleFactor] = useState(1);
   const [maxWidth, setMaxWidth] = useState("");
   const [maxHeight, setMaxHeight] = useState("");
+  const [preserveAspect, setPreserveAspect] = useState(true);
   const [rotate, setRotate] = useState<0 | 90 | 180 | 270>(0);
+  const [flipH, setFlipH] = useState(false);
+  const [flipV, setFlipV] = useState(false);
   const [grayscale, setGrayscale] = useState(false);
+  const [autoEnhance, setAutoEnhance] = useState(false);
+  const [sharpen, setSharpen] = useState(0);
+  const [denoise, setDenoise] = useState(0);
+  const [brightness, setBrightness] = useState(0);
+  const [contrast, setContrast] = useState(0);
+  const [saturation, setSaturation] = useState(0);
+  const [backgroundHex, setBackgroundHex] = useState("#ffffff");
+  const [svgScale, setSvgScale] = useState(2);
   const [imageResults, setImageResults] = useState<ConvertedImageItem[]>([]);
 
-  // PDF toolkit state
-  const [pdfMode, setPdfMode] = useState<"merge" | "organize" | "images">("merge");
+  // PDF Toolkit
+  const [pdfMode, setPdfMode] = useState<PdfMode>("merge");
   const [pdfFiles, setPdfFiles] = useState<{ file: LoadedFile; info?: PdfInfo }[]>([]);
-  const [pageSpec, setPageSpec] = useState("1");
-  const [pdfRotate, setPdfRotate] = useState(0);
+  const [orgPages, setOrgPages] = useState<OrganizerPage[]>([]);
+  const [renderFormat, setRenderFormat] = useState<"png" | "jpeg" | "webp">("png");
+  const [renderScale, setRenderScale] = useState(2);
+  const [renderRange, setRenderRange] = useState("1");
+  const [renderedPages, setRenderedPages] = useState<RenderedPdfPage[]>([]);
+  const [pdfCompressQuality, setPdfCompressQuality] = useState(65);
+  const [pdfCompressResult, setPdfCompressResult] = useState<PdfCompressOutput | null>(null);
+  const [pdfExtracted, setPdfExtracted] = useState<PdfTextExtraction | null>(null);
+  const [pdfDocxWarnings, setPdfDocxWarnings] = useState<string[]>([]);
+  const [metaTitle, setMetaTitle] = useState("");
+  const [metaAuthor, setMetaAuthor] = useState("");
+  const [metaSubject, setMetaSubject] = useState("");
 
-  // Archive state
+  // Archive
   const [archiveMode, setArchiveMode] = useState<"create" | "inspect">("create");
   const [archiveInputs, setArchiveInputs] = useState<LoadedFile[]>([]);
   const [compressionLevel, setCompressionLevel] = useState(6);
@@ -99,15 +169,13 @@ export default function App() {
   const [zipEntries, setZipEntries] = useState<ArchiveEntryInfo[]>([]);
   const [extractedFiles, setExtractedFiles] = useState<ArchiveFileInput[]>([]);
 
-  // Data & Docs state
+  // Data & Docs
   const [dataMode, setDataMode] = useState<"structured" | "markdown">("structured");
   const [fromFormat, setFromFormat] = useState<DataFormat>("json");
   const [toFormat, setToFormat] = useState<DataFormat>("yaml");
   const [pretty, setPretty] = useState(true);
   const [dataInput, setDataInput] = useState("");
   const [dataOutput, setDataOutput] = useState("");
-
-  const dropInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -119,18 +187,31 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      for (const item of imageResults) URL.revokeObjectURL(item.previewUrl);
+      for (const item of imageResults) {
+        URL.revokeObjectURL(item.beforeUrl);
+        URL.revokeObjectURL(item.afterUrl);
+      }
     };
   }, [imageResults]);
 
-  async function handleSmartDrop(files: LoadedFile[]) {
-    if (files.length === 0) return;
-    setError("");
+  async function loadPdfForSingleMode(file: LoadedFile, mode: PdfMode) {
     setBusy(true);
+    setError("");
     try {
-      const primary = files[0];
-      const info = await engine.detectFile(primary.bytes, primary.name);
-      setInspected({ file: primary, info });
+      const info = await engine.inspectPdf(file.bytes);
+      setPdfFiles([{ file, info }]);
+      setRenderRange(info.pageCount > 1 ? `1-${info.pageCount}` : "1");
+      setMetaTitle(info.title ?? "");
+      setMetaAuthor(info.author ?? "");
+      setMetaSubject(info.subject ?? "");
+      setPdfCompressResult(null);
+      setPdfExtracted(null);
+      setPdfDocxWarnings([]);
+      setRenderedPages([]);
+      if (mode === "organize") {
+        const thumbs = await renderPdfThumbnails(file.bytes);
+        setOrgPages(thumbs.map((th) => ({ ...th, rotation: 0, keep: true })));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -138,9 +219,7 @@ export default function App() {
     }
   }
 
-  async function routeAction(action: ToolAction) {
-    if (!inspected) return;
-    const { file } = inspected;
+  async function routeAction(file: LoadedFile, action: ToolAction) {
     setError("");
     if (action === "image-convert" || action === "image-compress" || action === "image-resize") {
       setImageFiles([file]);
@@ -149,11 +228,11 @@ export default function App() {
       return;
     }
     if (action === "pdf-merge" || action === "pdf-organize" || action === "pdf-to-images") {
-      setPdfMode(action === "pdf-organize" ? "organize" : "merge");
-      const info = await engine.inspectPdf(file.bytes).catch(() => undefined);
-      setPdfFiles([{ file, info }]);
-      if (info) setPageSpec(info.pageCount > 1 ? `1-${info.pageCount}` : "1");
+      const nextMode: PdfMode =
+        action === "pdf-organize" ? "organize" : action === "pdf-to-images" ? "toImages" : "merge";
+      setPdfMode(nextMode);
       setTab("pdf");
+      await loadPdfForSingleMode(file, nextMode);
       return;
     }
     if (action === "images-to-pdf") {
@@ -171,13 +250,13 @@ export default function App() {
     if (action === "archive-inspect") {
       setArchiveMode("inspect");
       setZipFile(file);
-      const entries = await engine.listZip(file.bytes);
-      setZipEntries(entries);
+      setZipEntries(await engine.listZip(file.bytes));
       setExtractedFiles([]);
       setTab("archive");
       return;
     }
     if (action === "data-convert" || action === "markdown-to-html") {
+      const info = await engine.detectFile(file.bytes, file.name);
       const text = new TextDecoder().decode(file.bytes);
       setDataInput(text);
       setDataOutput("");
@@ -185,13 +264,76 @@ export default function App() {
         setDataMode("markdown");
       } else {
         setDataMode("structured");
-        const detectedKind = inspected.info.kind;
-        if (detectedKind === "json" || detectedKind === "yaml" || detectedKind === "csv" || detectedKind === "toml") {
-          setFromFormat(detectedKind);
+        const detectedKind = info.kind;
+        if (dataFormats.includes(detectedKind as DataFormat)) {
+          setFromFormat(detectedKind as DataFormat);
           setToFormat(detectedKind === "json" ? "yaml" : "json");
         }
       }
       setTab("data");
+    }
+  }
+
+  function applyImagePreset(preset: "lossless" | "upscale2x" | "enhance" | "fullhd" | "webfast") {
+    setRotate(0);
+    setFlipH(false);
+    setFlipV(false);
+    setGrayscale(false);
+    setBrightness(0);
+    setContrast(0);
+    setSaturation(0);
+    setTargetMaxKb("");
+    setPreserveAspect(true);
+    if (preset === "lossless") {
+      setTargetFormat("png");
+      setCompressionMode("lossless");
+      setQuality(100);
+      setScaleFactor(1);
+      setMaxWidth("");
+      setMaxHeight("");
+      setAutoEnhance(false);
+      setSharpen(0);
+      setDenoise(0);
+    } else if (preset === "upscale2x") {
+      setTargetFormat("png");
+      setCompressionMode("lossless");
+      setQuality(96);
+      setScaleFactor(2);
+      setMaxWidth("");
+      setMaxHeight("");
+      setAutoEnhance(true);
+      setSharpen(30);
+      setDenoise(20);
+    } else if (preset === "enhance") {
+      setTargetFormat("png");
+      setCompressionMode("lossless");
+      setScaleFactor(1);
+      setMaxWidth("");
+      setMaxHeight("");
+      setAutoEnhance(true);
+      setSharpen(25);
+      setDenoise(15);
+      setSaturation(12);
+    } else if (preset === "fullhd") {
+      setTargetFormat("webp");
+      setCompressionMode("balanced");
+      setQuality(90);
+      setScaleFactor(1);
+      setMaxWidth("1920");
+      setMaxHeight("1080");
+      setAutoEnhance(false);
+      setSharpen(10);
+      setDenoise(0);
+    } else {
+      setTargetFormat("webp");
+      setCompressionMode("balanced");
+      setQuality(85);
+      setScaleFactor(1);
+      setMaxWidth("");
+      setMaxHeight("");
+      setAutoEnhance(false);
+      setSharpen(0);
+      setDenoise(0);
     }
   }
 
@@ -200,33 +342,72 @@ export default function App() {
     setError("");
     setBusy(true);
     try {
-      for (const old of imageResults) URL.revokeObjectURL(old.previewUrl);
+      for (const old of imageResults) {
+        URL.revokeObjectURL(old.beforeUrl);
+        URL.revokeObjectURL(old.afterUrl);
+      }
       const next: ConvertedImageItem[] = [];
       const mw = Number(maxWidth);
       const mh = Number(maxHeight);
+      const maxKb = Number(targetMaxKb);
       for (const item of imageFiles) {
         const output = await engine.convertImage(item.bytes, {
           targetFormat,
+          compressionMode,
           quality,
+          targetMaxKb: maxKb > 0 ? maxKb : undefined,
           maxWidth: mw > 0 ? mw : undefined,
           maxHeight: mh > 0 ? mh : undefined,
+          preserveAspect,
+          scaleFactor: scaleFactor !== 1 ? scaleFactor : undefined,
           rotateDegrees: rotate,
-          flipHorizontal: false,
-          flipVertical: false,
+          flipHorizontal: flipH,
+          flipVertical: flipV,
           grayscale,
+          autoEnhance,
+          sharpen,
+          denoise,
+          brightness,
+          contrast,
+          saturation,
+          backgroundHex,
+          svgScale,
         });
-        const copy = new Uint8Array(output.bytes.byteLength);
-        copy.set(output.bytes);
-        const previewUrl = URL.createObjectURL(new Blob([copy], { type: output.mime }));
+        const detected = await engine.detectFile(item.bytes, item.name);
+        const beforeUrl = bytesToBlobUrl(item.bytes, detected.mime);
+        const afterUrl = bytesToBlobUrl(output.bytes, output.mime);
         next.push({
           id: crypto.randomUUID(),
           sourceName: item.name,
           outputName: replaceExtension(item.name, output.extension),
+          beforeUrl,
+          afterUrl,
           output,
-          previewUrl,
         });
       }
       setImageResults(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runFaviconPack() {
+    if (imageFiles.length === 0) return;
+    setError("");
+    setBusy(true);
+    try {
+      const source = imageFiles[0];
+      const assets = await engine.generateFaviconPack(
+        source.bytes,
+        source.name.replace(/\.[^.]+$/, ""),
+      );
+      const zip = await engine.createZip(
+        assets.map((a) => ({ name: a.name, bytes: a.bytes })),
+        6,
+      );
+      downloadBytes(zip, "renva-favicons.zip", "application/zip");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -252,9 +433,14 @@ export default function App() {
   }
 
   async function addPdfInputFiles(files: LoadedFile[]) {
+    if (files.length === 0) return;
     setError("");
     if (pdfMode === "images") {
       setPdfFiles((prev) => [...prev, ...files.map((file) => ({ file }))]);
+      return;
+    }
+    if (pdfMode !== "merge") {
+      await loadPdfForSingleMode(files[0], pdfMode);
       return;
     }
     setBusy(true);
@@ -266,10 +452,6 @@ export default function App() {
         })),
       );
       setPdfFiles((prev) => [...prev, ...enriched]);
-      if (enriched[0]?.info && pdfFiles.length === 0) {
-        const count = enriched[0].info.pageCount;
-        setPageSpec(count > 1 ? `1-${count}` : "1");
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -277,7 +459,7 @@ export default function App() {
     }
   }
 
-  async function runPdfAction() {
+  async function runPdfMergeOrImages() {
     if (pdfFiles.length === 0) return;
     setError("");
     setBusy(true);
@@ -288,16 +470,135 @@ export default function App() {
       } else if (pdfMode === "images") {
         const built = await engine.imagesToPdf(pdfFiles.map((entry) => entry.file.bytes));
         downloadBytes(built, "renva-images.pdf", "application/pdf");
-      } else {
-        const target = pdfFiles[0];
-        const total = target.info?.pageCount ?? (await engine.inspectPdf(target.file.bytes)).pageCount;
-        const pages = parsePageRange(pageSpec, total);
-        const rotations = pdfRotate
-          ? pages.map((page) => ({ page, degrees: pdfRotate }))
-          : [];
-        const output = await engine.extractPdfPages(target.file.bytes, pages, rotations);
-        downloadBytes(output, replaceExtension(target.file.name, "edited.pdf"), "application/pdf");
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportOrganizedPdf() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    const kept = orgPages.filter((p) => p.keep);
+    if (kept.length === 0) {
+      setError("Keep at least one page.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      const pages = kept.map((p) => p.page);
+      const rotations = kept
+        .filter((p) => p.rotation !== 0)
+        .map((p) => ({ page: p.page, degrees: p.rotation }));
+      const output = await engine.extractPdfPages(primary.file.bytes, pages, rotations);
+      downloadBytes(output, replaceExtension(primary.file.name, "organized.pdf"), "application/pdf");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runPdfToImages() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      const total = primary.info?.pageCount ?? (await engine.inspectPdf(primary.file.bytes)).pageCount;
+      const pages = parsePageRange(renderRange, total);
+      const rendered = await renderPdfPagesToImages(
+        primary.file.bytes,
+        pages,
+        renderFormat,
+        renderScale,
+        0.92,
+      );
+      setRenderedPages(rendered);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadRenderedPagesZip() {
+    if (renderedPages.length === 0) return;
+    const zip = await engine.createZip(
+      renderedPages.map((p) => ({ name: `page-${p.page}.${p.extension}`, bytes: p.bytes })),
+      6,
+    );
+    downloadBytes(zip, "renva-pdf-pages.zip", "application/zip");
+  }
+
+  async function runPdfCompress() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      const result = await engine.compressPdf(primary.file.bytes, pdfCompressQuality);
+      setPdfCompressResult(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runPdfToDocx() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      const result = await engine.pdfToDocx(
+        primary.file.bytes,
+        primary.info?.title ?? primary.file.name.replace(/\.pdf$/i, ""),
+      );
+      setPdfDocxWarnings(result.warnings);
+      downloadBytes(
+        result.bytes,
+        replaceExtension(primary.file.name, "docx"),
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runPdfExtractText() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      setPdfExtracted(await engine.extractPdfText(primary.file.bytes));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runSavePdfMetadata(stripAll: boolean) {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      const updated = await engine.updatePdfMetadata(primary.file.bytes, {
+        title: metaTitle,
+        author: metaAuthor,
+        subject: metaSubject,
+        stripAll,
+      });
+      downloadBytes(updated, replaceExtension(primary.file.name, "meta.pdf"), "application/pdf");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -365,16 +666,39 @@ export default function App() {
     }
   }
 
+  async function exportMarkdownDoc(format: "pdf" | "docx") {
+    if (!dataInput.trim()) return;
+    setError("");
+    setBusy(true);
+    try {
+      if (format === "pdf") {
+        const bytes = await engine.textToPdf(dataInput);
+        downloadBytes(bytes, "renva-document.pdf", "application/pdf");
+      } else {
+        const bytes = await engine.markdownToDocx(dataInput);
+        downloadBytes(
+          bytes,
+          "renva-document.docx",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const navItems: { id: Tab; label: string; icon: typeof Sparkles }[] = [
     { id: "home", label: t("navHome"), icon: Sparkles },
     { id: "images", label: t("navImages"), icon: ImageIcon },
     { id: "pdf", label: t("navPdf"), icon: FileText },
     { id: "archive", label: t("navArchive"), icon: Archive },
     { id: "data", label: t("navData"), icon: Code2 },
+    { id: "pipelines", label: t("navPipelines"), icon: Workflow },
   ];
 
-  const actionKey = (action: ToolAction) =>
-    `action_${action.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase())}`;
+  const primaryPdf = pdfFiles[0];
 
   return (
     <div className="renva-shell">
@@ -451,79 +775,7 @@ export default function App() {
             </div>
           )}
 
-          {tab === "home" && (
-            <section className="tool-section">
-              <div
-                className="dropzone"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  void readBrowserFiles(e.dataTransfer.files).then(handleSmartDrop);
-                }}
-              >
-                <div className="dropzone-icon">
-                  <Upload size={26} />
-                </div>
-                <h1>{t("dropTitle")}</h1>
-                <p className="muted">{t("dropHint")}</p>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => dropInputRef.current?.click()}
-                >
-                  <Upload size={16} />
-                  {t("chooseFiles")}
-                </button>
-                <input
-                  ref={dropInputRef}
-                  type="file"
-                  hidden
-                  onChange={(e) => {
-                    void readBrowserFiles(e.target.files).then(handleSmartDrop);
-                    e.target.value = "";
-                  }}
-                />
-              </div>
-
-              {inspected && (
-                <div className="card inspected-card">
-                  <div className="card-header">
-                    <div>
-                      <span className="eyebrow">{t("detectedHeading")}</span>
-                      <h2>{inspected.file.name}</h2>
-                    </div>
-                    <span className="format-badge">
-                      {inspected.info.kind.toUpperCase()} · {formatBytes(inspected.info.sizeBytes)}
-                    </span>
-                  </div>
-                  {inspected.info.extensionMismatch && (
-                    <p className="warning-banner">
-                      <AlertTriangle size={14} />
-                      {t("magicMismatch")}
-                    </p>
-                  )}
-                  <div className="hash-row">
-                    <span>{t("sha256")}</span>
-                    <code>{inspected.info.sha256}</code>
-                  </div>
-                  <div className="suggested-actions">
-                    {inspected.info.suggestedTools
-                      .filter((action) => action !== "hash-file")
-                      .map((action) => (
-                        <button
-                          key={action}
-                          type="button"
-                          className="action-button"
-                          onClick={() => void routeAction(action)}
-                        >
-                          {t(actionKey(action))}
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </section>
-          )}
+          {tab === "home" && <UniversalConverter onOpenStudio={routeAction} onError={setError} />}
 
           {tab === "images" && (
             <section className="tool-section">
@@ -531,12 +783,31 @@ export default function App() {
                 <h1>{t("imageTitle")}</h1>
                 <p className="muted">{t("imageHint")}</p>
               </header>
+
+              <div className="suggested-actions">
+                <button type="button" className="action-button" onClick={() => applyImagePreset("lossless")}>
+                  {t("presetLosslessHd")}
+                </button>
+                <button type="button" className="action-button" onClick={() => applyImagePreset("upscale2x")}>
+                  {t("presetUpscale2x")}
+                </button>
+                <button type="button" className="action-button" onClick={() => applyImagePreset("enhance")}>
+                  {t("presetEnhanceHd")}
+                </button>
+                <button type="button" className="action-button" onClick={() => applyImagePreset("fullhd")}>
+                  {t("presetFullHd")}
+                </button>
+                <button type="button" className="action-button" onClick={() => applyImagePreset("webfast")}>
+                  {t("presetWebFast")}
+                </button>
+              </div>
+
               <div className="card controls-grid">
                 <label className="field">
                   <span>{t("chooseFiles")}</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.svg,.tga,.qoi,.ppm,.pnm,.tiff,.tif"
                     multiple
                     onChange={(e) => {
                       void readBrowserFiles(e.target.files).then((loaded) => {
@@ -561,16 +832,51 @@ export default function App() {
                   </select>
                 </label>
                 <label className="field">
+                  <span>{t("compressionMode")}</span>
+                  <select
+                    value={compressionMode}
+                    onChange={(e) => setCompressionMode(e.target.value as CompressionMode)}
+                  >
+                    <option value="lossless">{t("modeLossless")}</option>
+                    <option value="balanced">{t("modeBalanced")}</option>
+                    <option value="max">{t("modeMax")}</option>
+                  </select>
+                </label>
+                <label className="field">
                   <span>
                     {t("quality")}: {quality}%
                   </span>
                   <input
                     type="range"
-                    min={10}
+                    min={15}
                     max={100}
                     value={quality}
                     onChange={(e) => setQuality(Number(e.target.value))}
                   />
+                </label>
+                <label className="field">
+                  <span>{t("targetMaxKb")}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Auto"
+                    value={targetMaxKb}
+                    onChange={(e) => setTargetMaxKb(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>{t("upscaleFactor")}</span>
+                  <select
+                    value={scaleFactor}
+                    onChange={(e) => setScaleFactor(Number(e.target.value))}
+                  >
+                    <option value={0.5}>0.5x</option>
+                    <option value={1}>1x (Original)</option>
+                    <option value={1.5}>1.5x</option>
+                    <option value={2}>2x (HD)</option>
+                    <option value={3}>3x</option>
+                    <option value={4}>4x (4K)</option>
+                  </select>
                 </label>
                 <label className="field">
                   <span>{t("maxWidth")}</span>
@@ -604,6 +910,117 @@ export default function App() {
                     <option value={270}>270°</option>
                   </select>
                 </label>
+                <label className="field">
+                  <span>
+                    {t("sharpenLabel")}: {sharpen}%
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={sharpen}
+                    onChange={(e) => setSharpen(Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span>
+                    {t("denoiseLabel")}: {denoise}%
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={denoise}
+                    onChange={(e) => setDenoise(Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span>
+                    {t("brightnessLabel")}: {brightness}
+                  </span>
+                  <input
+                    type="range"
+                    min={-50}
+                    max={50}
+                    value={brightness}
+                    onChange={(e) => setBrightness(Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span>
+                    {t("contrastLabel")}: {contrast}
+                  </span>
+                  <input
+                    type="range"
+                    min={-50}
+                    max={50}
+                    value={contrast}
+                    onChange={(e) => setContrast(Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span>
+                    {t("saturationLabel")}: {saturation}%
+                  </span>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={saturation}
+                    onChange={(e) => setSaturation(Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span>{t("svgScale")}: {svgScale}x</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={6}
+                    step={0.5}
+                    value={svgScale}
+                    onChange={(e) => setSvgScale(Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span>{t("bgFillLabel")}</span>
+                  <input
+                    type="color"
+                    value={backgroundHex}
+                    onChange={(e) => setBackgroundHex(e.target.value)}
+                  />
+                </label>
+                <label className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={autoEnhance}
+                    onChange={(e) => setAutoEnhance(e.target.checked)}
+                  />
+                  <span>{t("autoEnhanceHd")}</span>
+                </label>
+                <label className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={preserveAspect}
+                    onChange={(e) => setPreserveAspect(e.target.checked)}
+                  />
+                  <span>{t("preserveAspect")}</span>
+                </label>
+                <label className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={flipH}
+                    onChange={(e) => setFlipH(e.target.checked)}
+                  />
+                  <span>{t("flipH")}</span>
+                </label>
+                <label className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={flipV}
+                    onChange={(e) => setFlipV(e.target.checked)}
+                  />
+                  <span>{t("flipV")}</span>
+                </label>
                 <label className="checkbox-field">
                   <input
                     type="checkbox"
@@ -623,6 +1040,15 @@ export default function App() {
                 >
                   {busy ? <LoaderCircle size={16} className="spin" /> : <ImageIcon size={16} />}
                   {busy ? t("converting") : `${t("convertAll")} (${imageFiles.length})`}
+                </button>
+                <button
+                  type="button"
+                  className="action-button"
+                  disabled={busy || imageFiles.length === 0}
+                  onClick={() => void runFaviconPack()}
+                >
+                  <Sparkles size={15} />
+                  {t("faviconPack")}
                 </button>
                 {imageResults.length > 1 && (
                   <button
@@ -656,21 +1082,20 @@ export default function App() {
                     const pct = savingsPercent(item.output.originalSize, item.output.outputSize);
                     return (
                       <article className="card result-card" key={item.id}>
-                        <img
-                          className="result-thumb"
-                          src={item.previewUrl}
+                        <ImageCompareSlider
+                          beforeUrl={item.beforeUrl}
+                          afterUrl={item.afterUrl}
+                          beforeSize={item.output.originalSize}
+                          afterSize={item.output.outputSize}
                           alt={item.outputName}
                         />
                         <div className="result-meta">
                           <strong>{item.outputName}</strong>
                           <small className="muted">
                             {item.output.width}×{item.output.height} ·{" "}
-                            {formatBytes(item.output.originalSize)} →{" "}
-                            {formatBytes(item.output.outputSize)} (
                             {pct >= 0
                               ? t("savedPct", { pct })
                               : t("largerPct", { pct: Math.abs(pct) })}
-                            )
                           </small>
                           {item.output.metadataStripped && (
                             <small className="ok-tag">{t("exifStripped")}</small>
@@ -706,24 +1131,29 @@ export default function App() {
                 <p className="muted">{t("pdfHint")}</p>
               </header>
               <div className="segmented">
-                {(["merge", "organize", "images"] as const).map((mode) => (
+                {(
+                  [
+                    ["merge", "pdfModeMerge"],
+                    ["organize", "pdfModeOrganize"],
+                    ["editor", "pdfModeEditor"],
+                    ["toImages", "pdfModeToImages"],
+                    ["images", "pdfModeImages"],
+                    ["tools", "pdfModeTools"],
+                  ] as const
+                ).map(([mode, key]) => (
                   <button
                     key={mode}
                     type="button"
                     className={pdfMode === mode ? "active" : ""}
                     onClick={() => {
                       setPdfMode(mode);
-                      setPdfFiles([]);
                       setError("");
+                      if (mode === "organize" && primaryPdf) {
+                        void loadPdfForSingleMode(primaryPdf.file, "organize");
+                      }
                     }}
                   >
-                    {t(
-                      mode === "merge"
-                        ? "pdfModeMerge"
-                        : mode === "organize"
-                          ? "pdfModeOrganize"
-                          : "pdfModeImages",
-                    )}
+                    {t(key)}
                   </button>
                 ))}
               </div>
@@ -734,82 +1164,419 @@ export default function App() {
                   <input
                     type="file"
                     accept={pdfMode === "images" ? "image/*" : "application/pdf,.pdf"}
-                    multiple={pdfMode !== "organize"}
+                    multiple={pdfMode === "merge" || pdfMode === "images"}
                     onChange={(e) => {
                       void readBrowserFiles(e.target.files).then(addPdfInputFiles);
                       e.target.value = "";
                     }}
                   />
                 </label>
-                {pdfMode === "organize" && (
+                {pdfMode === "toImages" && (
                   <>
                     <label className="field">
                       <span>{t("pagesLabel")}</span>
                       <input
-                        value={pageSpec}
-                        onChange={(e) => setPageSpec(e.target.value)}
-                        placeholder="1, 3-5"
+                        value={renderRange}
+                        onChange={(e) => setRenderRange(e.target.value)}
                       />
                     </label>
                     <label className="field">
-                      <span>{t("rotatePagesLabel")}</span>
+                      <span>{t("targetFormat")}</span>
                       <select
-                        value={pdfRotate}
-                        onChange={(e) => setPdfRotate(Number(e.target.value))}
+                        value={renderFormat}
+                        onChange={(e) => setRenderFormat(e.target.value as "png" | "jpeg" | "webp")}
                       >
-                        <option value={0}>0°</option>
-                        <option value={90}>90°</option>
-                        <option value={180}>180°</option>
-                        <option value={270}>270°</option>
+                        <option value="png">PNG</option>
+                        <option value="jpeg">JPEG</option>
+                        <option value="webp">WEBP</option>
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>{t("dpiScale")}: {renderScale}x</span>
+                      <select
+                        value={renderScale}
+                        onChange={(e) => setRenderScale(Number(e.target.value))}
+                      >
+                        <option value={1}>1x (72 DPI)</option>
+                        <option value={1.5}>1.5x (108 DPI)</option>
+                        <option value={2}>2x (144 DPI)</option>
+                        <option value={3}>3x (216 DPI)</option>
                       </select>
                     </label>
                   </>
                 )}
               </div>
 
-              {pdfFiles.length > 0 && (
-                <ul className="file-list card">
-                  {pdfFiles.map((entry, idx) => (
-                    <li key={entry.file.id}>
-                      <span>
-                        <strong>{entry.file.name}</strong>
-                        <small className="muted">
-                          {formatBytes(entry.file.bytes.length)}
-                          {entry.info ? ` · ${t("pagesCount", { count: entry.info.pageCount })}` : ""}
-                        </small>
-                      </span>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={t("clear")}
-                        onClick={() =>
-                          setPdfFiles((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {(pdfMode === "merge" || pdfMode === "images") && (
+                <>
+                  {pdfFiles.length > 0 && (
+                    <ul className="file-list card">
+                      {pdfFiles.map((entry, idx) => (
+                        <li key={entry.file.id}>
+                          <span>
+                            <strong>{entry.file.name}</strong>
+                            <small className="muted">
+                              {formatBytes(entry.file.bytes.length)}
+                              {entry.info
+                                ? ` · ${t("pagesCount", { count: entry.info.pageCount })}`
+                                : ""}
+                            </small>
+                          </span>
+                          <div className="action-bar">
+                            <button
+                              type="button"
+                              className="icon-button"
+                              disabled={idx === 0}
+                              onClick={() =>
+                                setPdfFiles((prev) => {
+                                  const copy = [...prev];
+                                  [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                  return copy;
+                                })
+                              }
+                            >
+                              <ArrowLeft size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              disabled={idx === pdfFiles.length - 1}
+                              onClick={() =>
+                                setPdfFiles((prev) => {
+                                  const copy = [...prev];
+                                  [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                                  return copy;
+                                })
+                              }
+                            >
+                              <ArrowRight size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={t("clear")}
+                              onClick={() =>
+                                setPdfFiles((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="action-bar">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy || pdfFiles.length === 0}
+                      onClick={() => void runPdfMergeOrImages()}
+                    >
+                      {busy ? <LoaderCircle size={16} className="spin" /> : <FileText size={16} />}
+                      {t(pdfMode === "merge" ? "runPdfMerge" : "runImagesToPdf")}
+                    </button>
+                  </div>
+                </>
               )}
 
-              <div className="action-bar">
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={busy || pdfFiles.length === 0}
-                  onClick={() => void runPdfAction()}
-                >
-                  {busy ? <LoaderCircle size={16} className="spin" /> : <FileText size={16} />}
-                  {t(
-                    pdfMode === "merge"
-                      ? "runPdfMerge"
-                      : pdfMode === "organize"
-                        ? "runPdfOrganize"
-                        : "runImagesToPdf",
+              {pdfMode === "organize" && orgPages.length > 0 && (
+                <>
+                  <div className="thumb-grid">
+                    {orgPages.map((pg, idx) => (
+                      <article
+                        className={`card thumb-card ${pg.keep ? "" : "skipped"}`}
+                        key={`${pg.page}-${idx}`}
+                      >
+                        <img
+                          className="pdf-thumb"
+                          src={pg.dataUrl}
+                          alt={`Page ${pg.page}`}
+                          style={{ transform: `rotate(${pg.rotation}deg)` }}
+                        />
+                        <div className="thumb-footer">
+                          <strong>#{pg.page}</strong>
+                          <div className="thumb-controls">
+                            <button
+                              type="button"
+                              className="icon-button"
+                              disabled={idx === 0}
+                              onClick={() =>
+                                setOrgPages((prev) => {
+                                  const copy = [...prev];
+                                  [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                  return copy;
+                                })
+                              }
+                            >
+                              <ArrowLeft size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              disabled={idx === orgPages.length - 1}
+                              onClick={() =>
+                                setOrgPages((prev) => {
+                                  const copy = [...prev];
+                                  [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                                  return copy;
+                                })
+                              }
+                            >
+                              <ArrowRight size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              onClick={() =>
+                                setOrgPages((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? { ...item, rotation: (item.rotation + 90) % 360 }
+                                      : item,
+                                  ),
+                                )
+                              }
+                            >
+                              <RotateCw size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="action-button"
+                              onClick={() =>
+                                setOrgPages((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, keep: !item.keep } : item,
+                                  ),
+                                )
+                              }
+                            >
+                              {pg.keep ? t("keepPage") : t("removePage")}
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="action-bar">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy}
+                      onClick={() => void exportOrganizedPdf()}
+                    >
+                      <Download size={15} />
+                      {t("runPdfOrganize")}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {pdfMode === "editor" && primaryPdf && (
+                <PdfEditor
+                  filename={primaryPdf.file.name}
+                  bytes={primaryPdf.file.bytes}
+                  onError={setError}
+                />
+              )}
+
+              {pdfMode === "toImages" && (
+                <>
+                  <div className="action-bar">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy || !primaryPdf}
+                      onClick={() => void runPdfToImages()}
+                    >
+                      {busy ? <LoaderCircle size={15} className="spin" /> : <ImageIcon size={15} />}
+                      {t("runPdfToImages")}
+                    </button>
+                    {renderedPages.length > 1 && (
+                      <button
+                        type="button"
+                        className="action-button"
+                        onClick={() => void downloadRenderedPagesZip()}
+                      >
+                        <Archive size={15} />
+                        {t("downloadZip")}
+                      </button>
+                    )}
+                  </div>
+                  {renderedPages.length > 0 && (
+                    <div className="results-grid">
+                      {renderedPages.map((pg) => (
+                        <article className="card result-card" key={pg.page}>
+                          <img className="result-thumb" src={pg.dataUrl} alt={`Page ${pg.page}`} />
+                          <div className="result-meta">
+                            <strong>
+                              page-{pg.page}.{pg.extension}
+                            </strong>
+                            <small className="muted">
+                              {pg.width}×{pg.height} · {formatBytes(pg.bytes.length)}
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            className="action-button"
+                            onClick={() =>
+                              downloadBytes(pg.bytes, `page-${pg.page}.${pg.extension}`, pg.mime)
+                            }
+                          >
+                            <Download size={14} />
+                            {t("download")}
+                          </button>
+                        </article>
+                      ))}
+                    </div>
                   )}
-                </button>
-              </div>
+                </>
+              )}
+
+              {pdfMode === "tools" && primaryPdf && (
+                <div className="tools-stack">
+                  <div className="card">
+                    <span className="eyebrow">{t("runPdfCompress")}</span>
+                    <div className="controls-grid">
+                      <label className="field">
+                        <span>
+                          {t("quality")}: {pdfCompressQuality}%
+                        </span>
+                        <input
+                          type="range"
+                          min={25}
+                          max={90}
+                          value={pdfCompressQuality}
+                          onChange={(e) => setPdfCompressQuality(Number(e.target.value))}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={busy}
+                        onClick={() => void runPdfCompress()}
+                      >
+                        {t("runPdfCompress")}
+                      </button>
+                    </div>
+                    {pdfCompressResult && (
+                      <div className="action-bar" style={{ marginTop: "0.75rem" }}>
+                        <span className="muted">
+                          {formatBytes(pdfCompressResult.originalSize)} →{" "}
+                          {formatBytes(pdfCompressResult.outputSize)} (
+                          {savingsPercent(
+                            pdfCompressResult.originalSize,
+                            pdfCompressResult.outputSize,
+                          )}
+                          %)
+                        </span>
+                        <button
+                          type="button"
+                          className="action-button"
+                          onClick={() =>
+                            downloadBytes(
+                              pdfCompressResult.bytes,
+                              replaceExtension(primaryPdf.file.name, "compressed.pdf"),
+                              "application/pdf",
+                            )
+                          }
+                        >
+                          <Download size={14} />
+                          {t("download")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="card">
+                    <span className="eyebrow">PDF → Word (.docx) / Markdown</span>
+                    <div className="action-bar">
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={busy}
+                        onClick={() => void runPdfToDocx()}
+                      >
+                        <FileText size={15} />
+                        {t("runPdfToDocx")}
+                      </button>
+                      <button
+                        type="button"
+                        className="action-button"
+                        disabled={busy}
+                        onClick={() => void runPdfExtractText()}
+                      >
+                        <FileCode2 size={15} />
+                        {t("runPdfExtractText")}
+                      </button>
+                    </div>
+                    {pdfDocxWarnings.map((w, i) => (
+                      <p key={i} className="warning-banner" style={{ marginTop: "0.65rem" }}>
+                        <AlertTriangle size={14} />
+                        {w}
+                      </p>
+                    ))}
+                    {pdfExtracted && (
+                      <div style={{ marginTop: "0.75rem" }}>
+                        {pdfExtracted.warnings.map((w, i) => (
+                          <p key={i} className="warning-banner" style={{ marginBottom: "0.5rem" }}>
+                            <AlertTriangle size={14} />
+                            {w}
+                          </p>
+                        ))}
+                        <label className="field">
+                          <textarea
+                            rows={8}
+                            readOnly
+                            value={pdfExtracted.pages
+                              .map((p, i) => `## Page ${i + 1}\n\n${p}`)
+                              .join("\n\n---\n\n")}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="card">
+                    <span className="eyebrow">{t("runPdfMetadata")}</span>
+                    <div className="controls-grid">
+                      <label className="field">
+                        <span>{t("pdfTitleField")}</span>
+                        <input value={metaTitle} onChange={(e) => setMetaTitle(e.target.value)} />
+                      </label>
+                      <label className="field">
+                        <span>{t("pdfAuthorField")}</span>
+                        <input value={metaAuthor} onChange={(e) => setMetaAuthor(e.target.value)} />
+                      </label>
+                      <label className="field">
+                        <span>{t("pdfSubjectField")}</span>
+                        <input
+                          value={metaSubject}
+                          onChange={(e) => setMetaSubject(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <div className="action-bar" style={{ marginTop: "0.75rem" }}>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={busy}
+                        onClick={() => void runSavePdfMetadata(false)}
+                      >
+                        {t("runPdfMetadata")}
+                      </button>
+                      <button
+                        type="button"
+                        className="action-button"
+                        disabled={busy}
+                        onClick={() => void runSavePdfMetadata(true)}
+                      >
+                        {t("stripMetadata")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -922,7 +1689,8 @@ export default function App() {
                           <span>
                             <strong>{entry.name}</strong>
                             <small className="muted">
-                              {formatBytes(entry.uncompressedSize)} → {formatBytes(entry.compressedSize)}
+                              {formatBytes(entry.uncompressedSize)} →{" "}
+                              {formatBytes(entry.compressedSize)}
                             </small>
                           </span>
                           {!entry.safePath && <span className="warn-text">{t("unsafePath")}</span>}
@@ -955,7 +1723,11 @@ export default function App() {
                             type="button"
                             className="action-button"
                             onClick={() =>
-                              downloadBytes(file.bytes, file.name.split("/").pop() || file.name, "application/octet-stream")
+                              downloadBytes(
+                                file.bytes,
+                                file.name.split("/").pop() || file.name,
+                                "application/octet-stream",
+                              )
                             }
                           >
                             <Download size={14} />
@@ -1081,9 +1853,33 @@ export default function App() {
                   <FileCode2 size={16} />
                   {t("convert")}
                 </button>
+                {dataMode === "markdown" && (
+                  <>
+                    <button
+                      type="button"
+                      className="action-button"
+                      disabled={busy || !dataInput.trim()}
+                      onClick={() => void exportMarkdownDoc("pdf")}
+                    >
+                      <FileText size={15} />
+                      {t("exportPdf")}
+                    </button>
+                    <button
+                      type="button"
+                      className="action-button"
+                      disabled={busy || !dataInput.trim()}
+                      onClick={() => void exportMarkdownDoc("docx")}
+                    >
+                      <Download size={15} />
+                      {t("exportDocx")}
+                    </button>
+                  </>
+                )}
               </div>
             </section>
           )}
+
+          {tab === "pipelines" && <PipelineRunner onError={setError} />}
         </main>
 
         <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
@@ -1099,7 +1895,7 @@ export default function App() {
                   setTab(item.id);
                 }}
               >
-                <Icon size={18} />
+                <Icon size={17} />
                 <span>{item.label}</span>
               </button>
             );
