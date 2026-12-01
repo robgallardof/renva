@@ -16,3 +16,5 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+requestAnimationFrame(() => window.dispatchEvent(new Event("renva-ready")));

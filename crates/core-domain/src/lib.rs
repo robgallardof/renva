@@ -44,7 +44,9 @@ pub enum FileKind {
     Zip,
     Tar,
     TarGz,
+    TarBr,
     Gzip,
+    Brotli,
     // Audio & Video
     Mp3,
     Wav,
@@ -152,7 +154,9 @@ pub fn kind_metadata(kind: FileKind) -> (&'static str, &'static str, &'static st
         FileKind::Zip => ("application/zip", "zip", "archive"),
         FileKind::Tar => ("application/x-tar", "tar", "archive"),
         FileKind::TarGz => ("application/gzip", "tar.gz", "archive"),
+        FileKind::TarBr => ("application/x-tar+br", "tar.br", "archive"),
         FileKind::Gzip => ("application/gzip", "gz", "archive"),
+        FileKind::Brotli => ("application/x-brotli", "br", "archive"),
         FileKind::Mp3 => ("audio/mpeg", "mp3", "audio"),
         FileKind::Wav => ("audio/wav", "wav", "audio"),
         FileKind::Ogg => ("audio/ogg", "ogg", "audio"),
@@ -305,6 +309,9 @@ fn detect_binary_magic(bytes: &[u8], ext_kind: Option<FileKind>) -> Option<FileK
     if ext_kind == Some(FileKind::Tga) && bytes.len() >= 18 {
         return Some(FileKind::Tga);
     }
+    if matches!(ext_kind, Some(FileKind::Brotli | FileKind::TarBr)) {
+        return ext_kind;
+    }
     None
 }
 
@@ -312,6 +319,9 @@ fn kind_from_filename(filename: &str) -> Option<FileKind> {
     let lower = filename.to_ascii_lowercase();
     if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
         return Some(FileKind::TarGz);
+    }
+    if lower.ends_with(".tar.br") {
+        return Some(FileKind::TarBr);
     }
     let ext = lower.rsplit('.').next()?;
     match ext {
@@ -339,6 +349,7 @@ fn kind_from_filename(filename: &str) -> Option<FileKind> {
         "zip" => Some(FileKind::Zip),
         "tar" => Some(FileKind::Tar),
         "gz" | "gzip" => Some(FileKind::Gzip),
+        "br" | "brotli" => Some(FileKind::Brotli),
         "json" => Some(FileKind::Json),
         "yml" | "yaml" => Some(FileKind::Yaml),
         "xml" => Some(FileKind::Xml),
@@ -500,10 +511,10 @@ pub fn supported_targets_for(kind: FileKind) -> Vec<&'static str> {
         | FileKind::Dds
         | FileKind::Hdr => &[
             "webp", "png", "jpg", "gif", "bmp", "ico", "tiff", "tga", "qoi", "ppm", "pdf", "svg",
-            "html", "b64", "zip", "gz",
+            "html", "b64", "zip", "gz", "br",
         ],
         FileKind::Pdf => &[
-            "png", "jpg", "webp", "docx", "txt", "md", "html", "rtf", "zip", "gz",
+            "png", "jpg", "webp", "docx", "txt", "md", "html", "rtf", "zip", "gz", "br",
         ],
         FileKind::Docx
         | FileKind::Pptx
@@ -513,10 +524,11 @@ pub fn supported_targets_for(kind: FileKind) -> Vec<&'static str> {
         | FileKind::Markdown
         | FileKind::Html
         | FileKind::Text => &[
-            "pdf", "docx", "html", "md", "txt", "rtf", "b64", "zip", "gz",
+            "pdf", "docx", "html", "md", "txt", "rtf", "b64", "zip", "gz", "br",
         ],
         FileKind::Xlsx | FileKind::Ods => &[
             "csv", "tsv", "json", "yaml", "xml", "xlsx", "html", "md", "pdf", "txt", "zip", "gz",
+            "br",
         ],
         FileKind::Json
         | FileKind::Yaml
@@ -528,17 +540,19 @@ pub fn supported_targets_for(kind: FileKind) -> Vec<&'static str> {
         | FileKind::Env
         | FileKind::Ndjson => &[
             "json", "yaml", "toml", "xml", "csv", "tsv", "ini", "env", "jsonl", "xlsx", "html",
-            "md", "pdf", "txt", "zip", "gz",
+            "md", "pdf", "txt", "zip", "gz", "br",
         ],
-        FileKind::Zip | FileKind::Tar | FileKind::TarGz => &["zip", "tar", "tar.gz", "gz", "b64"],
-        FileKind::Gzip => &["bin", "txt", "zip", "b64"],
+        FileKind::Zip | FileKind::Tar | FileKind::TarGz | FileKind::TarBr => {
+            &["zip", "tar", "tar.gz", "tar.br", "gz", "br", "b64"]
+        }
+        FileKind::Gzip | FileKind::Brotli => &["bin", "txt", "zip", "b64"],
         FileKind::Mp3 | FileKind::Wav | FileKind::Ogg | FileKind::Flac | FileKind::M4a => {
-            &["wav", "aiff", "raw", "b64", "zip", "gz"]
+            &["wav", "aiff", "raw", "b64", "zip", "gz", "br"]
         }
         FileKind::Mp4 | FileKind::Webm | FileKind::Mov => {
-            &["wav", "png", "jpg", "webp", "b64", "zip", "gz"]
+            &["wav", "png", "jpg", "webp", "b64", "zip", "gz", "br"]
         }
-        FileKind::Unknown => &["zip", "gz", "b64", "hex"],
+        FileKind::Unknown => &["zip", "gz", "br", "b64", "hex"],
     };
     list.iter()
         .copied()

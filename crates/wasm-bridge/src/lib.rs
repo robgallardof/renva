@@ -1,13 +1,20 @@
 use js_sys::{Array, Uint8Array};
 use renva_core_archive::{create_zip, extract_zip, list_zip, ArchiveFileInput};
+use renva_core_codec::{
+    base64_decode_to_bytes, compute_hashes, decode_jwt_offline, inspect_unicode, transform_text,
+    CodecDirection, CodecKind,
+};
 use renva_core_convert::{convert_file as core_convert_file, UniversalConvertOptions};
 use renva_core_docs::{convert_data, markdown_to_docx, markdown_to_html, parse_data_format};
 use renva_core_domain::{detect_file_kind, sha256_hex};
-use renva_core_image::{convert_image, generate_favicon_pack, ImageTransformOptions};
+use renva_core_image::{
+    convert_image, generate_favicon_pack, inspect_image_metadata, ImageTransformOptions,
+};
 use renva_core_pdf::{
     apply_pdf_annotations, compress_pdf, decrypt_pdf, encrypt_pdf, extract_and_rotate_pages,
-    extract_pdf_text, images_to_pdf, inspect_pdf, merge_pdfs, pdf_to_docx, text_to_pdf,
-    update_pdf_metadata, PageRotation, PdfEditRequest, PdfMetadataPatch,
+    extract_pdf_images, extract_pdf_text, images_to_pdf, inspect_pdf, merge_pdfs, pdf_to_docx,
+    repair_pdf, split_pdf_all, text_to_pdf, update_pdf_metadata, PageRotation, PdfEditRequest,
+    PdfMetadataPatch,
 };
 use wasm_bindgen::prelude::*;
 
@@ -183,4 +190,59 @@ pub fn convert_file_wasm(
     };
     let output = core_convert_file(bytes, filename, target_ext, &options).map_err(to_js_err)?;
     serde_wasm_bindgen::to_value(&output).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn inspect_image_metadata_wasm(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let report = inspect_image_metadata(bytes).map_err(to_js_err)?;
+    serde_wasm_bindgen::to_value(&report).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn split_pdf_all_wasm(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let pages = split_pdf_all(bytes).map_err(to_js_err)?;
+    serde_wasm_bindgen::to_value(&pages).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn extract_pdf_images_wasm(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let imgs = extract_pdf_images(bytes).map_err(to_js_err)?;
+    serde_wasm_bindgen::to_value(&imgs).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn repair_pdf_wasm(bytes: &[u8]) -> Result<Vec<u8>, JsValue> {
+    repair_pdf(bytes).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn transform_codec_wasm(
+    input: &str,
+    codec_json: &str,
+    direction_json: &str,
+) -> Result<String, JsValue> {
+    let codec: CodecKind = serde_json::from_str(codec_json).map_err(to_js_err)?;
+    let direction: CodecDirection = serde_json::from_str(direction_json).map_err(to_js_err)?;
+    transform_text(input, codec, direction).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn compute_hashes_wasm(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    serde_wasm_bindgen::to_value(&compute_hashes(bytes)).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn inspect_unicode_wasm(input: &str) -> Result<JsValue, JsValue> {
+    serde_wasm_bindgen::to_value(&inspect_unicode(input)).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn decode_jwt_wasm(token: &str) -> Result<JsValue, JsValue> {
+    let decoded = decode_jwt_offline(token).map_err(to_js_err)?;
+    serde_wasm_bindgen::to_value(&decoded).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn base64_to_bytes_wasm(input: &str) -> Result<Vec<u8>, JsValue> {
+    base64_decode_to_bytes(input).map_err(to_js_err)
 }

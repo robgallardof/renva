@@ -1,7 +1,8 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use renva_core_archive::{
-    create_tar, create_tar_gz, create_zip, extract_tar, extract_tar_gz, extract_zip, gzip_compress,
-    gzip_decompress, ArchiveFileInput,
+    brotli_compress, brotli_decompress, create_tar, create_tar_br, create_tar_gz, create_zip,
+    extract_tar, extract_tar_br, extract_tar_gz, extract_zip, gzip_compress, gzip_decompress,
+    ArchiveFileInput,
 };
 use renva_core_docs::{
     build_xlsx_from_table, extract_docx_text, extract_epub_text, extract_ods_table,
@@ -141,6 +142,8 @@ fn ext_mime(ext: &str) -> &'static str {
         "zip" => "application/zip",
         "tar" => "application/x-tar",
         "tar.gz" | "tgz" | "gz" => "application/gzip",
+        "tar.br" => "application/x-tar+br",
+        "br" => "application/x-brotli",
         _ => "application/octet-stream",
     }
 }
@@ -260,7 +263,12 @@ pub fn convert_file(
             warnings,
         ));
     }
-    if target == "zip" && !matches!(kind, FileKind::Tar | FileKind::TarGz | FileKind::Gzip) {
+    if target == "zip"
+        && !matches!(
+            kind,
+            FileKind::Tar | FileKind::TarGz | FileKind::TarBr | FileKind::Gzip | FileKind::Brotli
+        )
+    {
         let out = create_zip(
             &[ArchiveFileInput {
                 name: filename.rsplit(['/', '\\']).next().unwrap_or("file").into(),
@@ -270,18 +278,41 @@ pub fn convert_file(
         )?;
         return Ok(make_output(out, "zip", kind, input.len(), warnings));
     }
-    if target == "gz" && !matches!(kind, FileKind::Zip | FileKind::Tar | FileKind::TarGz) {
+    if target == "gz"
+        && !matches!(
+            kind,
+            FileKind::Zip | FileKind::Tar | FileKind::TarGz | FileKind::TarBr
+        )
+    {
         let out = gzip_compress(input, options.compression_level)?;
         return Ok(make_output(out, "gz", kind, input.len(), warnings));
+    }
+    if target == "br"
+        && !matches!(
+            kind,
+            FileKind::Zip | FileKind::Tar | FileKind::TarGz | FileKind::TarBr
+        )
+    {
+        let out = brotli_compress(input, u32::from(options.compression_level.clamp(1, 11)))?;
+        return Ok(make_output(out, "br", kind, input.len(), warnings));
     }
 
     // 2. Archive <-> Archive conversions
     if matches!(
         kind,
-        FileKind::Zip | FileKind::Tar | FileKind::TarGz | FileKind::Gzip
+        FileKind::Zip
+            | FileKind::Tar
+            | FileKind::TarGz
+            | FileKind::TarBr
+            | FileKind::Gzip
+            | FileKind::Brotli
     ) {
-        if kind == FileKind::Gzip {
-            let raw = gzip_decompress(input, MAX_EXTRACT_BYTES)?;
+        if matches!(kind, FileKind::Gzip | FileKind::Brotli) {
+            let raw = if kind == FileKind::Gzip {
+                gzip_decompress(input, MAX_EXTRACT_BYTES)?
+            } else {
+                brotli_decompress(input, MAX_EXTRACT_BYTES)?
+            };
             if target == "zip" {
                 let inner_name = if stem.is_empty() { "file.bin" } else { stem };
                 let zip = create_zip(
@@ -300,13 +331,16 @@ pub fn convert_file(
             FileKind::Zip => extract_zip(input, MAX_EXTRACT_BYTES)?,
             FileKind::Tar => extract_tar(input, MAX_EXTRACT_BYTES)?,
             FileKind::TarGz => extract_tar_gz(input, MAX_EXTRACT_BYTES)?,
+            FileKind::TarBr => extract_tar_br(input, MAX_EXTRACT_BYTES)?,
             _ => unreachable!(),
         };
         let bytes = match target {
             "zip" => create_zip(&entries, options.compression_level)?,
             "tar" => create_tar(&entries)?,
             "tar.gz" => create_tar_gz(&entries, options.compression_level)?,
+            "tar.br" => create_tar_br(&entries, u32::from(options.compression_level.clamp(1, 11)))?,
             "gz" => gzip_compress(input, options.compression_level)?,
+            "br" => brotli_compress(input, u32::from(options.compression_level.clamp(1, 11)))?,
             _ => return Err(format!("Unsupported archive conversion to .{target}")),
         };
         return Ok(make_output(bytes, target, kind, input.len(), warnings));

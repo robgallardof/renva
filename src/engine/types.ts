@@ -35,7 +35,9 @@ export type FileKind =
   | "zip"
   | "tar"
   | "targz"
+  | "tarbr"
   | "gzip"
+  | "brotli"
   | "mp3"
   | "wav"
   | "ogg"
@@ -259,3 +261,76 @@ export type DataFormat =
   | "ini"
   | "env"
   | "ndjson";
+
+export type ImageMetadataEntry = {
+  group: string;
+  tag: string;
+  value: string;
+};
+
+export type ImageMetadataReport = {
+  format: string;
+  width: number;
+  height: number;
+  colorType: string;
+  hasAlpha: boolean;
+  fileSize: number;
+  hasExif: boolean;
+  camera?: string | null;
+  dateTaken?: string | null;
+  gpsCoordinates?: string | null;
+  entries: ImageMetadataEntry[];
+};
+
+export type PdfSplitPage = {
+  page: number;
+  name: string;
+  bytes: Uint8Array;
+};
+
+export type ExtractedPdfImage = {
+  name: string;
+  mime: string;
+  width: number;
+  height: number;
+  bytes: Uint8Array;
+};
+
+export type CodecKind =
+  | "base64"
+  | "base64-url"
+  | "base32"
+  | "base58"
+  | "hex"
+  | "binary"
+  | "url"
+  | "unicode-escape"
+  | "html-entities"
+  | "rot13"
+  | "morse";
+
+export type CodecDirection = "encode" | "decode";
+
+export type MultiHashOutput = {
+  sizeBytes: number;
+  crc32: string;
+  md5: string;
+  sha256: string;
+  sha384: string;
+  sha512: string;
+};
+
+export type UnicodeCharInfo = {
+  ch: string;
+  codePoint: string;
+  utf8Hex: string;
+  utf16Escape: string;
+  htmlEntity: string;
+};
+
+export type JwtDecoded = {
+  headerJson: string;
+  payloadJson: string;
+  signatureB64url: string;
+  warnings: string[];
+};

@@ -59,7 +59,7 @@ const FORMAT_GROUPS = [
   },
   {
     key: "catArchives",
-    inputs: "ZIP, TAR, TAR.GZ (.tgz), GZ",
+    inputs: "ZIP, TAR, TAR.GZ (.tgz), GZ, Brotli (.br / .tar.br)",
     outputsKey: "catArchivesOut",
   },
   {
@@ -70,7 +70,7 @@ const FORMAT_GROUPS = [
 ] as const;
 
 function buildOutputFilename(sourceName: string, targetExt: string, outputExt: string): string {
-  const cleanSource = sourceName.replace(/\.tar\.gz$/i, "");
+  const cleanSource = sourceName.replace(/\.tar\.(gz|br)$/i, "");
   if (targetExt === "b64") return replaceExtension(cleanSource, "base64.txt");
   if (targetExt === "hex") return replaceExtension(cleanSource, "hex.txt");
   if (targetExt === "gz") return `${sourceName}.gz`;

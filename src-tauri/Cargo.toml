@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 renva-core-archive = { path = "../crates/core-archive" }
+renva-core-codec = { path = "../crates/core-codec" }
 renva-core-convert = { path = "../crates/core-convert" }
 renva-core-docs = { path = "../crates/core-docs" }
 renva-core-domain = { path = "../crates/core-domain" }

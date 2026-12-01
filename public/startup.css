@@ -1,0 +1,106 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #0f1318;
+}
+#startup-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  background: #0f1318;
+  color: #eef4fa;
+  font-family: Poppins, "Segoe UI", sans-serif;
+  contain: strict;
+  isolation: isolate;
+  opacity: 1;
+  transition: opacity 0.16s ease-out;
+}
+#startup-loader[data-startup-theme="light"] {
+  background: #f4f7fb;
+  color: #101824;
+}
+#startup-loader[data-startup-theme="light"] .startup-status {
+  color: #526377;
+}
+#startup-loader[data-startup-theme="light"] .startup-track {
+  background: #d6e0ec;
+}
+#startup-loader[data-startup-theme="light"] .startup-track::after {
+  background: #0284c7;
+}
+#startup-loader[data-startup-theme="light"] .startup-retry {
+  border-color: #d6e0ec;
+  background: #fff;
+  color: #101824;
+}
+#startup-loader.startup-done {
+  opacity: 0;
+  pointer-events: none;
+}
+#startup-loader.startup-done .startup-track::after {
+  animation: none;
+}
+#startup-loader[hidden] {
+  display: none;
+}
+.startup-inner {
+  text-align: center;
+  padding: 24px;
+  max-width: 360px;
+}
+.startup-logo {
+  width: 88px;
+  height: 88px;
+  display: block;
+  margin: 0 auto 18px;
+}
+.startup-name {
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  margin: 0;
+}
+.startup-status {
+  font-size: 13px;
+  color: #93a4b8;
+  margin: 10px 0 0;
+  line-height: 1.5;
+}
+.startup-track {
+  width: 116px;
+  height: 3px;
+  background: #242f3c;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 22px auto 0;
+}
+.startup-track::after {
+  content: "";
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #6366f1);
+  animation: startup-progress 1.2s ease-in-out infinite alternate;
+}
+.startup-retry {
+  margin-top: 18px;
+  border: 1px solid #242f3c;
+  background: #151b22;
+  color: #eef4fa;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font: inherit;
+  cursor: pointer;
+}
+@keyframes startup-progress {
+  from { transform: translateX(0); }
+  to { transform: translateX(125%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #startup-loader { transition: none; }
+  .startup-track::after { animation: none; width: 100%; }
+}

@@ -2,6 +2,12 @@ use renva_core_archive::{
     create_zip as core_create_zip, extract_zip as core_extract_zip, list_zip as core_list_zip,
     ArchiveEntryInfo, ArchiveFileInput,
 };
+use renva_core_codec::{
+    base64_decode_to_bytes, compute_hashes as core_compute_hashes,
+    decode_jwt_offline as core_decode_jwt, inspect_unicode as core_inspect_unicode,
+    transform_text as core_transform_text, CodecDirection, CodecKind, JwtDecoded, MultiHashOutput,
+    UnicodeCharInfo,
+};
 use renva_core_convert::{
     convert_file as core_convert_file, UniversalConvertOptions, UniversalConvertOutput,
 };
@@ -12,16 +18,19 @@ use renva_core_docs::{
 use renva_core_domain::{detect_file_kind, DetectedFile};
 use renva_core_image::{
     convert_image as core_convert_image, generate_favicon_pack as core_generate_favicon_pack,
-    FaviconAsset, ImageOutput, ImageTransformOptions,
+    inspect_image_metadata as core_inspect_image_metadata, FaviconAsset, ImageMetadataReport,
+    ImageOutput, ImageTransformOptions,
 };
 use renva_core_pdf::{
     apply_pdf_annotations as core_apply_pdf_annotations, compress_pdf as core_compress_pdf,
     decrypt_pdf as core_decrypt_pdf, encrypt_pdf as core_encrypt_pdf, extract_and_rotate_pages,
-    extract_pdf_text as core_extract_pdf_text, images_to_pdf as core_images_to_pdf,
-    inspect_pdf as core_inspect_pdf, merge_pdfs as core_merge_pdfs,
-    pdf_to_docx as core_pdf_to_docx, text_to_pdf as core_text_to_pdf,
-    update_pdf_metadata as core_update_pdf_metadata, PageRotation, PdfCompressOutput,
-    PdfDocxOutput, PdfEditRequest, PdfInfo, PdfMetadataPatch, PdfTextExtraction,
+    extract_pdf_images as core_extract_pdf_images, extract_pdf_text as core_extract_pdf_text,
+    images_to_pdf as core_images_to_pdf, inspect_pdf as core_inspect_pdf,
+    merge_pdfs as core_merge_pdfs, pdf_to_docx as core_pdf_to_docx, repair_pdf as core_repair_pdf,
+    split_pdf_all as core_split_pdf_all, text_to_pdf as core_text_to_pdf,
+    update_pdf_metadata as core_update_pdf_metadata, ExtractedPdfImage, PageRotation,
+    PdfCompressOutput, PdfDocxOutput, PdfEditRequest, PdfInfo, PdfMetadataPatch, PdfSplitPage,
+    PdfTextExtraction,
 };
 
 #[tauri::command]
@@ -151,16 +160,69 @@ fn convert_file(
     core_convert_file(&bytes, &filename, &target_ext, &options)
 }
 
+#[tauri::command]
+fn inspect_image_metadata(bytes: Vec<u8>) -> Result<ImageMetadataReport, String> {
+    core_inspect_image_metadata(&bytes)
+}
+
+#[tauri::command]
+fn split_pdf_all(bytes: Vec<u8>) -> Result<Vec<PdfSplitPage>, String> {
+    core_split_pdf_all(&bytes)
+}
+
+#[tauri::command]
+fn extract_pdf_images(bytes: Vec<u8>) -> Result<Vec<ExtractedPdfImage>, String> {
+    core_extract_pdf_images(&bytes)
+}
+
+#[tauri::command]
+fn repair_pdf(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    core_repair_pdf(&bytes)
+}
+
+#[tauri::command]
+fn transform_codec(
+    input: String,
+    codec: CodecKind,
+    direction: CodecDirection,
+) -> Result<String, String> {
+    core_transform_text(&input, codec, direction)
+}
+
+#[tauri::command]
+fn compute_hashes(bytes: Vec<u8>) -> MultiHashOutput {
+    core_compute_hashes(&bytes)
+}
+
+#[tauri::command]
+fn inspect_unicode(input: String) -> Vec<UnicodeCharInfo> {
+    core_inspect_unicode(&input)
+}
+
+#[tauri::command]
+fn decode_jwt(token: String) -> Result<JwtDecoded, String> {
+    core_decode_jwt(&token)
+}
+
+#[tauri::command]
+fn base64_to_bytes(input: String) -> Result<Vec<u8>, String> {
+    base64_decode_to_bytes(&input)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             detect_file,
             convert_image,
+            inspect_image_metadata,
             generate_favicon_pack,
             inspect_pdf,
             update_pdf_metadata,
             merge_pdfs,
             extract_pdf_pages,
+            split_pdf_all,
+            extract_pdf_images,
+            repair_pdf,
             images_to_pdf,
             compress_pdf,
             extract_pdf_text,
@@ -176,6 +238,11 @@ pub fn run() {
             markdown_to_html,
             markdown_to_docx,
             convert_file,
+            transform_codec,
+            compute_hashes,
+            inspect_unicode,
+            decode_jwt,
+            base64_to_bytes,
         ])
         .run(tauri::generate_context!())
         .expect("Renva failed to start");

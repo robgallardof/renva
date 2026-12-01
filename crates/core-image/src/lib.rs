@@ -196,6 +196,234 @@ pub struct FaviconAsset {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageMetadataEntry {
+    pub group: String,
+    pub tag: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageMetadataReport {
+    pub format: String,
+    pub width: u32,
+    pub height: u32,
+    pub color_type: String,
+    pub has_alpha: bool,
+    pub file_size: usize,
+    pub has_exif: bool,
+    pub camera: Option<String>,
+    pub date_taken: Option<String>,
+    pub gps_coordinates: Option<String>,
+    pub entries: Vec<ImageMetadataEntry>,
+}
+
+fn parse_png_text_chunks(bytes: &[u8]) -> Vec<ImageMetadataEntry> {
+    let mut entries = Vec::new();
+    if bytes.len() < 8 || !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        return entries;
+    }
+    let mut pos = 8usize;
+    while pos + 12 <= bytes.len() {
+        let len = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+            as usize;
+        let kind = &bytes[pos + 4..pos + 8];
+        let data_start = pos + 8;
+        let data_end = data_start.saturating_add(len);
+        if data_end + 4 > bytes.len() {
+            break;
+        }
+        let data = &bytes[data_start..data_end];
+        if kind == b"tEXt" {
+            if let Some(nul) = data.iter().position(|&b| b == 0) {
+                let key = String::from_utf8_lossy(&data[..nul]).to_string();
+                let val = String::from_utf8_lossy(&data[nul + 1..]).to_string();
+                if !key.is_empty() && !val.is_empty() {
+                    entries.push(ImageMetadataEntry {
+                        group: "PNG tEXt".into(),
+                        tag: key,
+                        value: val.chars().take(240).collect(),
+                    });
+                }
+            }
+        } else if kind == b"pHYs" && data.len() == 9 {
+            let x_ppm = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+            let y_ppm = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
+            if data[8] == 1 && x_ppm > 0 && y_ppm > 0 {
+                let dpi_x = (f64::from(x_ppm) * 0.0254).round() as u32;
+                let dpi_y = (f64::from(y_ppm) * 0.0254).round() as u32;
+                entries.push(ImageMetadataEntry {
+                    group: "PNG pHYs".into(),
+                    tag: "Resolution".into(),
+                    value: format!("{dpi_x} × {dpi_y} DPI"),
+                });
+            }
+        }
+        if kind == b"IEND" {
+            break;
+        }
+        pos = data_end + 4;
+    }
+    entries
+}
+
+fn dms_to_decimal(field: &exif::Field) -> Option<f64> {
+    if let exif::Value::Rational(ref vals) = field.value {
+        if vals.len() >= 3 && vals[0].denom != 0 && vals[1].denom != 0 && vals[2].denom != 0 {
+            let d = f64::from(vals[0].num) / f64::from(vals[0].denom);
+            let m = f64::from(vals[1].num) / f64::from(vals[1].denom);
+            let s = f64::from(vals[2].num) / f64::from(vals[2].denom);
+            return Some(d + m / 60.0 + s / 3600.0);
+        }
+    }
+    None
+}
+
+/// Extracts real image dimensions, color type, PNG chunks, and full EXIF/GPS/Camera metadata.
+pub fn inspect_image_metadata(input: &[u8]) -> Result<ImageMetadataReport, String> {
+    if input.is_empty() {
+        return Err("Input image is empty".into());
+    }
+    let detected = renva_core_domain::detect_file_kind(input, None);
+    let (img, _) = decode_any_image(input, 1.0)?;
+    let color = img.color();
+    let mut entries = parse_png_text_chunks(input);
+
+    let mut has_exif = false;
+    let mut make: Option<String> = None;
+    let mut model: Option<String> = None;
+    let mut date_taken: Option<String> = None;
+    let mut gps_lat: Option<f64> = None;
+    let mut gps_lat_ref: Option<String> = None;
+    let mut gps_lon: Option<f64> = None;
+    let mut gps_lon_ref: Option<String> = None;
+
+    let mut cursor = Cursor::new(input);
+    if let Ok(exif_data) = exif::Reader::new().read_from_container(&mut cursor) {
+        has_exif = true;
+        for field in exif_data.fields() {
+            let tag_name = field.tag.to_string();
+            let val_str = field
+                .display_value()
+                .with_unit(&exif_data)
+                .to_string()
+                .trim_matches('"')
+                .to_string();
+            match field.tag {
+                exif::Tag::Make => make = Some(val_str.clone()),
+                exif::Tag::Model => model = Some(val_str.clone()),
+                exif::Tag::DateTimeOriginal | exif::Tag::DateTime => {
+                    if date_taken.is_none() {
+                        date_taken = Some(val_str.clone());
+                    }
+                }
+                exif::Tag::GPSLatitude => gps_lat = dms_to_decimal(field),
+                exif::Tag::GPSLatitudeRef => gps_lat_ref = Some(val_str.clone()),
+                exif::Tag::GPSLongitude => gps_lon = dms_to_decimal(field),
+                exif::Tag::GPSLongitudeRef => gps_lon_ref = Some(val_str.clone()),
+                _ => {}
+            }
+            if !val_str.is_empty() && entries.len() < 120 {
+                entries.push(ImageMetadataEntry {
+                    group: format!("EXIF {:?}", field.ifd_num),
+                    tag: tag_name,
+                    value: val_str.chars().take(240).collect(),
+                });
+            }
+        }
+    }
+
+    let camera = match (make, model) {
+        (Some(mk), Some(md)) => {
+            if md
+                .to_ascii_lowercase()
+                .starts_with(&mk.to_ascii_lowercase())
+            {
+                Some(md)
+            } else {
+                Some(format!("{mk} {md}"))
+            }
+        }
+        (Some(mk), None) => Some(mk),
+        (None, Some(md)) => Some(md),
+        (None, None) => None,
+    };
+
+    let gps_coordinates = match (gps_lat, gps_lon) {
+        (Some(mut lat), Some(mut lon)) => {
+            if gps_lat_ref.as_deref().is_some_and(|r| r.starts_with('S')) {
+                lat = -lat.abs();
+            }
+            if gps_lon_ref.as_deref().is_some_and(|r| r.starts_with('W')) {
+                lon = -lon.abs();
+            }
+            Some(format!("{lat:.6}, {lon:.6}"))
+        }
+        _ => None,
+    };
+
+    Ok(ImageMetadataReport {
+        format: detected.extension.to_ascii_uppercase(),
+        width: img.width(),
+        height: img.height(),
+        color_type: format!("{color:?}"),
+        has_alpha: color.has_alpha(),
+        file_size: input.len(),
+        has_exif,
+        camera,
+        date_taken,
+        gps_coordinates,
+        entries,
+    })
+}
+
+/// TinyPNG-style 8-bit indexed palette PNG super-compressor using pure-Rust NeuQuant.
+fn encode_png_quantized(img: &DynamicImage) -> Result<Vec<u8>, String> {
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let raw = rgba.as_raw();
+    let nq = color_quant::NeuQuant::new(10, 256, raw);
+
+    let mut palette_rgb = Vec::with_capacity(256 * 3);
+    let mut trns = Vec::with_capacity(256);
+    let color_map = nq.color_map_rgba();
+    let mut has_transparency = false;
+    for chunk in color_map.chunks_exact(4) {
+        palette_rgb.extend_from_slice(&chunk[..3]);
+        trns.push(chunk[3]);
+        if chunk[3] < 255 {
+            has_transparency = true;
+        }
+    }
+
+    let mut indices = Vec::with_capacity((w * h) as usize);
+    for px in raw.chunks_exact(4) {
+        indices.push(nq.index_of(px) as u8);
+    }
+
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, w, h);
+        encoder.set_color(png::ColorType::Indexed);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Best);
+        encoder.set_filter(png::FilterType::NoFilter);
+        encoder.set_palette(palette_rgb);
+        if has_transparency {
+            encoder.set_trns(trns);
+        }
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| format!("Indexed PNG header failed: {e}"))?;
+        writer
+            .write_image_data(&indices)
+            .map_err(|e| format!("Indexed PNG encode failed: {e}"))?;
+    }
+    Ok(out)
+}
+
 fn looks_like_svg(bytes: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return false;
@@ -616,11 +844,24 @@ pub fn convert_image(input: &[u8], options: &ImageTransformOptions) -> Result<Im
 
     match options.target_format {
         ImageFormatTarget::Png => {
-            let level = match options.compression_mode {
-                CompressionMode::Lossless | CompressionMode::Max => CompressionType::Best,
-                CompressionMode::Balanced => CompressionType::Default,
-            };
-            out = encode_png_optimal(&img, level)?;
+            if options.compression_mode == CompressionMode::Max {
+                let quantized = encode_png_quantized(&img)?;
+                let lossless = encode_png_optimal(&img, CompressionType::Best)?;
+                if quantized.len() < lossless.len() {
+                    out = quantized;
+                    warnings.push(
+                        "Super-compressed PNG using 256-color smart palette quantization (TinyPNG style).".into(),
+                    );
+                } else {
+                    out = lossless;
+                }
+            } else {
+                let level = match options.compression_mode {
+                    CompressionMode::Lossless => CompressionType::Best,
+                    _ => CompressionType::Default,
+                };
+                out = encode_png_optimal(&img, level)?;
+            }
         }
         ImageFormatTarget::Jpeg => {
             if img.color().has_alpha() {
@@ -916,5 +1157,26 @@ mod tests {
         assert_eq!(pack.len(), 7);
         assert!(pack.iter().any(|a| a.name == "favicon.ico"));
         assert!(pack.iter().any(|a| a.name == "site.webmanifest"));
+    }
+
+    #[test]
+    fn inspects_real_metadata_and_super_compresses_png_with_palette() {
+        let png = sample_png(128, 128);
+        let report = inspect_image_metadata(&png).unwrap();
+        assert_eq!(report.format, "PNG");
+        assert_eq!((report.width, report.height), (128, 128));
+        assert!(!report.has_exif);
+
+        let super_png = convert_image(
+            &png,
+            &ImageTransformOptions {
+                target_format: ImageFormatTarget::Png,
+                compression_mode: CompressionMode::Max,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(detect_file_kind(&super_png.bytes, None).kind, FileKind::Png);
+        assert!(super_png.output_size <= png.len());
     }
 }

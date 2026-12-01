@@ -6,7 +6,10 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22"
+color_quant = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "ico", "gif", "tiff", "tga", "qoi", "pnm", "dds", "hdr"] }
+kamadak-exif = "0.6"
+png = "0.17"
 renva-core-domain = { path = "../core-domain" }
 resvg = { version = "0.45", default-features = false }
 serde.workspace = true

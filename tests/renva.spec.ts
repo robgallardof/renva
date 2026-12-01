@@ -85,6 +85,11 @@ test("smart drop detects magic-byte mismatch, rasterizes SVG with compare slider
   await page.getByRole("button", { name: "1:1", exact: true }).click();
   await expect(page.locator(".crop-card")).toContainText("96×96 px");
 
+  // Inspect real image metadata
+  await page.getByRole("button", { name: /Ver metadata real/i }).click();
+  await expect(page.getByText(/Metadata real de la imagen/i)).toBeVisible();
+  await expect(page.locator(".meta-summary-grid")).toContainText("96×96");
+
   // Reset crop, apply Upscale 2x HD + Enhance preset, convert SVG (96x96 @ 2x svgScale = 192 -> 2x upscale = 384x384), and verify compare slider renders
   await page.getByRole("button", { name: "Quitar recorte", exact: true }).click();
   await page.getByRole("button", { name: "Upscale 2x HD + Enhance", exact: true }).click();
@@ -155,8 +160,16 @@ test("PDF toolkit: organize thumbnails, visual editor annotations, PDF to images
   await page.getByRole("button", { name: "Convertir PDF a imágenes", exact: true }).click();
   await expect(page.getByText("page-1.png")).toBeVisible({ timeout: 15_000 });
 
-  // Switch to Compress & Word -> extract text and export .docx
+  // Switch to Compress & Word -> split all pages (ZIP), repair PDF, extract text and export .docx
   await page.getByRole("button", { name: "Comprimir y Word", exact: true }).click();
+  const splitZipPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Dividir cada página/i }).click();
+  expect((await splitZipPromise).suggestedFilename()).toBe("renva-sample.split-pages.zip");
+
+  const repairPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Reparar y limpiar PDF/i }).click();
+  expect((await repairPromise).suggestedFilename()).toBe("renva-sample.repaired.pdf");
+
   await page.getByRole("button", { name: "Extraer texto / Markdown", exact: true }).click();
   await expect(page.locator("textarea")).toHaveValue(/Renva PDF Test/);
 
@@ -267,6 +280,97 @@ test("universal converter transforms CSV -> XLSX, SVG -> PDF, and displays 40+ f
   await page.locator(".target-ext-select").selectOption("pdf");
   await page.getByRole("button", { name: "Convertir", exact: true }).click();
   await expect(page.locator(".universal-result-row")).toContainText("logo.pdf");
+
+  expect(errors).toEqual([]);
+});
+
+test("encoders studio: Base64, URL, Unicode escape & inspector, offline JWT, and multi-hash", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Datos y Docs", exact: true }).first().click();
+  await page.getByRole("button", { name: /Codificadores/i }).click();
+
+  // Base64 encode & decode
+  await page.locator("textarea").first().fill("Hola Renva 🚀");
+  await page.getByRole("button", { name: "Codificar", exact: true }).click();
+  await expect(page.locator("textarea").nth(1)).toHaveValue("SG9sYSBSZW52YSDwn5qA");
+
+  // Unicode escape decode
+  await page.locator("select").first().selectOption("unicode-escape");
+  await page.locator("textarea").first().fill("\\u{1F680} caf\\u00e9");
+  await page.getByRole("button", { name: "Decodificar", exact: true }).click();
+  await expect(page.locator("textarea").nth(1)).toHaveValue("🚀 café");
+
+  // Unicode code point inspector
+  await page.getByRole("button", { name: /Inspector Unicode/i }).click();
+  await page.locator("textarea").first().fill("🚀");
+  await page.getByRole("button", { name: /Inspeccionar Unicode/i }).click();
+  await expect(page.locator(".meta-table")).toContainText("U+1F680");
+
+  // Offline JWT decoder
+  await page.getByRole("button", { name: /Decodificador JWT/i }).click();
+  await page
+    .locator("textarea")
+    .first()
+    .fill("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHAiOiJyZW52YSJ9.sig");
+  await page.getByRole("button", { name: /Decodificar JWT/i }).click();
+  await expect(page.locator("textarea").nth(1)).toHaveValue(/HS256/);
+  await expect(page.locator("textarea").nth(2)).toHaveValue(/"app": "renva"/);
+
+  // Multi-hash (CRC32 + MD5 + SHA-256 + SHA-512)
+  await page.getByRole("button", { name: /Multi-Hash/i }).click();
+  await page.locator("textarea").first().fill("renva");
+  await page.getByRole("button", { name: /Calcular hashes/i }).click();
+  await expect(page.locator(".hash-grid")).toContainText("SHA-512");
+  await expect(page.locator(".hash-grid")).toContainText("CRC32");
+
+  expect(errors).toEqual([]);
+});
+
+test("preferences modal switches palette, Oxygen cursor pack, and persists across reload", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("/");
+  await expect(page.locator(".rail")).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
+
+  // Filter sidebar tools
+  await page.locator(".search input").fill("EXIF");
+  await expect(page.locator(".request-tree")).toContainText("EXIF / Metadata");
+  await page.locator(".search input").fill("");
+
+  // Open Preferences modal (Radix Dialog) from the icon rail
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  // Switch visual palette to Cobalt and Oxygen cursor pack to Cherry
+  await page.getByRole("button", { name: "Cobalto", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "cobalt");
+
+  const cursorSelect = page.getByLabel("Puntero del ratón");
+  await cursorSelect.selectOption("cherry");
+  const cursorVar = await page.evaluate(() =>
+    document.documentElement.style.getPropertyValue("--renva-cursor-default"),
+  );
+  expect(cursorVar).toContain("oxy-cherry/left_ptr.cur");
+
+  // Close dialog, reload, and confirm Zustand persistence restored palette + cursor
+  await page.getByRole("button", { name: "Cerrar", exact: true }).first().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "cobalt");
+  const persistedCursor = await page.evaluate(() =>
+    document.documentElement.style.getPropertyValue("--renva-cursor-default"),
+  );
+  expect(persistedCursor).toContain("oxy-cherry/left_ptr.cur");
 
   expect(errors).toEqual([]);
 });

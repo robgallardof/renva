@@ -243,6 +243,54 @@ pub fn extract_tar_gz(
     extract_tar(&tar_bytes, max_total_bytes)
 }
 
+/// Super-compresses arbitrary bytes using pure-Rust Brotli (level 1–11).
+pub fn brotli_compress(bytes: &[u8], quality: u32) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let q = quality.clamp(1, 11);
+    {
+        let mut writer = brotli::CompressorWriter::new(&mut out, 4096, q, 22);
+        writer
+            .write_all(bytes)
+            .map_err(|e| format!("Brotli compress failed: {e}"))?;
+        writer
+            .flush()
+            .map_err(|e| format!("Brotli flush failed: {e}"))?;
+    }
+    Ok(out)
+}
+
+pub fn brotli_decompress(bytes: &[u8], max_total_bytes: usize) -> Result<Vec<u8>, String> {
+    let mut reader = brotli::Decompressor::new(Cursor::new(bytes), 4096);
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = reader
+            .read(&mut chunk)
+            .map_err(|e| format!("Invalid Brotli stream: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        if out.len().saturating_add(n) > max_total_bytes {
+            return Err("Decompressed Brotli exceeds safe extraction limit".into());
+        }
+        out.extend_from_slice(&chunk[..n]);
+    }
+    Ok(out)
+}
+
+pub fn create_tar_br(entries: &[ArchiveFileInput], quality: u32) -> Result<Vec<u8>, String> {
+    let tar_bytes = create_tar(entries)?;
+    brotli_compress(&tar_bytes, quality)
+}
+
+pub fn extract_tar_br(
+    bytes: &[u8],
+    max_total_bytes: usize,
+) -> Result<Vec<ArchiveFileInput>, String> {
+    let tar_bytes = brotli_decompress(bytes, max_total_bytes)?;
+    extract_tar(&tar_bytes, max_total_bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +325,16 @@ mod tests {
 
         let gz = gzip_compress(b"compress me", 6).unwrap();
         assert_eq!(gzip_decompress(&gz, 1024).unwrap(), b"compress me");
+
+        let br = brotli_compress(b"super compress renva renva renva!", 6).unwrap();
+        assert_eq!(
+            brotli_decompress(&br, 1024).unwrap(),
+            b"super compress renva renva renva!"
+        );
+
+        let tbr = create_tar_br(&extracted, 6).unwrap();
+        let from_tbr = extract_tar_br(&tbr, 1024 * 1024).unwrap();
+        assert_eq!(from_tbr.len(), 2);
+        assert_eq!(from_tbr[0].bytes, b"hello renva");
     }
 }

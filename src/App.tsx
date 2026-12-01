@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -6,26 +6,33 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronRight,
   Code2,
   Copy,
   Crop,
   Download,
   FileCode2,
   FileText,
+  FolderKanban,
   Image as ImageIcon,
+  Info,
   Layers,
   LoaderCircle,
   Lock,
   Moon,
-  RefreshCw,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCw,
   ScanText,
-  ShieldCheck,
+  Scissors,
+  Search,
+  Settings,
   Sparkles,
   Sun,
   Trash2,
   Unlock,
   Workflow,
+  Wrench,
 } from "lucide-react";
 import { engine } from "./engine";
 import type {
@@ -35,6 +42,7 @@ import type {
   CropRect,
   DataFormat,
   ImageFormatTarget,
+  ImageMetadataReport,
   ImageOutput,
   PdfCompressOutput,
   PdfInfo,
@@ -54,11 +62,14 @@ import {
   renderPdfThumbnails,
   type RenderedPdfPage,
 } from "./lib/pdf-render";
-import { APP_VERSION, checkForUpdates, type UpdateCheckResult } from "./lib/updater";
+import { applyAppearanceToDocument, usePreferences } from "./lib/preferences-store";
+import { APP_VERSION } from "./lib/updater";
+import CodecStudio from "./components/CodecStudio";
 import ImageCompareSlider from "./components/ImageCompareSlider";
 import ImageCropPreview from "./components/ImageCropPreview";
 import PdfEditor from "./components/PdfEditor";
 import PipelineRunner from "./components/PipelineRunner";
+import PreferencesModal from "./components/PreferencesModal";
 import UniversalConverter from "./components/UniversalConverter";
 
 type Tab = "home" | "images" | "pdf" | "archive" | "data" | "pipelines";
@@ -122,9 +133,9 @@ function bytesToBlobUrl(bytes: Uint8Array, mime: string) {
 
 export default function App() {
   const { t, i18n } = useTranslation();
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark",
-  );
+  const prefs = usePreferences();
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [toolQuery, setToolQuery] = useState("");
   const [tab, setTab] = useState<Tab>("home");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -157,6 +168,7 @@ export default function App() {
   const [cropPreviewUrl, setCropPreviewUrl] = useState("");
   const [imageOcrText, setImageOcrText] = useState("");
   const [ocrProgress, setOcrProgress] = useState<number | null>(null);
+  const [imageMetaReport, setImageMetaReport] = useState<ImageMetadataReport | null>(null);
   const [imageResults, setImageResults] = useState<ConvertedImageItem[]>([]);
 
   // PDF Toolkit
@@ -177,10 +189,6 @@ export default function App() {
   const [metaAuthor, setMetaAuthor] = useState("");
   const [metaSubject, setMetaSubject] = useState("");
 
-  // Updater (user-initiated only)
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
-
   // Archive
   const [archiveMode, setArchiveMode] = useState<"create" | "inspect">("create");
   const [archiveInputs, setArchiveInputs] = useState<LoadedFile[]>([]);
@@ -190,7 +198,7 @@ export default function App() {
   const [extractedFiles, setExtractedFiles] = useState<ArchiveFileInput[]>([]);
 
   // Data & Docs
-  const [dataMode, setDataMode] = useState<"structured" | "markdown">("structured");
+  const [dataMode, setDataMode] = useState<"structured" | "markdown" | "codecs">("structured");
   const [fromFormat, setFromFormat] = useState<DataFormat>("json");
   const [toFormat, setToFormat] = useState<DataFormat>("yaml");
   const [pretty, setPretty] = useState(true);
@@ -198,12 +206,26 @@ export default function App() {
   const [dataOutput, setDataOutput] = useState("");
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
-
-  useEffect(() => {
-    document.documentElement.lang = i18n.language;
-  }, [i18n.language]);
+    applyAppearanceToDocument({
+      colorMode: prefs.colorMode,
+      visualTheme: prefs.visualTheme,
+      cursorStyle: prefs.cursorStyle,
+      density: prefs.density,
+      fontSize: prefs.fontSize,
+      language: prefs.language,
+    });
+    if (i18n.language !== prefs.language) {
+      void i18n.changeLanguage(prefs.language);
+    }
+  }, [
+    prefs.colorMode,
+    prefs.visualTheme,
+    prefs.cursorStyle,
+    prefs.density,
+    prefs.fontSize,
+    prefs.language,
+    i18n,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -546,13 +568,94 @@ export default function App() {
     }
   }
 
-  async function handleCheckUpdates() {
-    setCheckingUpdate(true);
+  async function runInspectImageMeta() {
+    const first = imageFiles[0];
+    if (!first) return;
+    setError("");
+    setBusy(true);
     try {
-      setUpdateResult(await checkForUpdates());
+      setImageMetaReport(await engine.inspectImageMetadata(first.bytes));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setCheckingUpdate(false);
+      setBusy(false);
     }
+  }
+
+  async function runSplitPdfAll() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      const pages = await engine.splitPdfAll(primary.file.bytes);
+      const zip = await engine.createZip(
+        pages.map((p) => ({ name: p.name, bytes: p.bytes })),
+        6,
+      );
+      downloadBytes(zip, replaceExtension(primary.file.name, "split-pages.zip"), "application/zip");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runExtractPdfImages() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      const imgs = await engine.extractPdfImages(primary.file.bytes);
+      if (imgs.length === 0) {
+        setError(t("noEmbeddedImages"));
+        return;
+      }
+      if (imgs.length === 1) {
+        downloadBytes(imgs[0].bytes, imgs[0].name, imgs[0].mime);
+      } else {
+        const zip = await engine.createZip(
+          imgs.map((img) => ({ name: img.name, bytes: img.bytes })),
+          6,
+        );
+        downloadBytes(zip, replaceExtension(primary.file.name, "images.zip"), "application/zip");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runRepairPdf() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    try {
+      const repaired = await engine.repairPdf(primary.file.bytes);
+      downloadBytes(repaired, replaceExtension(primary.file.name, "repaired.pdf"), "application/pdf");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startSidebarResize(e: ReactPointerEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = prefs.sidebarWidth;
+    const onMove = (ev: PointerEvent) => {
+      prefs.setSidebarWidth(startWidth + (ev.clientX - startX));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
   }
 
   async function downloadImagesAsZip() {
@@ -829,119 +932,398 @@ export default function App() {
     }
   }
 
-  const navItems: { id: Tab; label: string; icon: typeof Sparkles }[] = [
-    { id: "home", label: t("navHome"), icon: Sparkles },
-    { id: "images", label: t("navImages"), icon: ImageIcon },
-    { id: "pdf", label: t("navPdf"), icon: FileText },
-    { id: "archive", label: t("navArchive"), icon: Archive },
-    { id: "data", label: t("navData"), icon: Code2 },
-    { id: "pipelines", label: t("navPipelines"), icon: Workflow },
-  ];
+  const navItems: { id: Tab; badge: string; label: string; icon: typeof Sparkles }[] = useMemo(
+    () => [
+      { id: "home", badge: "40+", label: t("navHome"), icon: Sparkles },
+      { id: "images", badge: "IMG", label: t("navImages"), icon: ImageIcon },
+      { id: "pdf", badge: "PDF", label: t("navPdf"), icon: FileText },
+      { id: "archive", badge: "ZIP", label: t("navArchive"), icon: Archive },
+      { id: "data", badge: "DEV", label: t("navData"), icon: Code2 },
+      { id: "pipelines", badge: "RUN", label: t("navPipelines"), icon: Workflow },
+    ],
+    [t],
+  );
+
+  const quickShortcuts = useMemo(
+    () => [
+      {
+        id: "shortcut-exif",
+        badge: "EXIF",
+        label: "EXIF / Metadata & HD",
+        active: tab === "images",
+        onClick: () => {
+          setError("");
+          setTab("images");
+        },
+      },
+      {
+        id: "shortcut-pdf-edit",
+        badge: "SIGN",
+        label: "PDF Sign & Annotate",
+        active: tab === "pdf" && pdfMode === "editor",
+        onClick: () => {
+          setError("");
+          setTab("pdf");
+          setPdfMode("editor");
+        },
+      },
+      {
+        id: "shortcut-pdf-word",
+        badge: "DOCX",
+        label: "PDF → Word / Split / Lock",
+        active: tab === "pdf" && pdfMode === "tools",
+        onClick: () => {
+          setError("");
+          setTab("pdf");
+          setPdfMode("tools");
+        },
+      },
+      {
+        id: "shortcut-codecs",
+        badge: "B64",
+        label: "Base64 · URL · Unicode · JWT",
+        active: tab === "data" && dataMode === "codecs",
+        onClick: () => {
+          setError("");
+          setTab("data");
+          setDataMode("codecs");
+        },
+      },
+      {
+        id: "shortcut-md",
+        badge: "MD",
+        label: "Markdown → PDF / DOCX",
+        active: tab === "data" && dataMode === "markdown",
+        onClick: () => {
+          setError("");
+          setTab("data");
+          setDataMode("markdown");
+        },
+      },
+    ],
+    [tab, pdfMode, dataMode],
+  );
+
+  const normalizedQuery = toolQuery.trim().toLowerCase();
+  const filteredNavItems = navItems.filter(
+    (item) =>
+      !normalizedQuery ||
+      item.label.toLowerCase().includes(normalizedQuery) ||
+      item.badge.toLowerCase().includes(normalizedQuery),
+  );
+  const filteredShortcuts = quickShortcuts.filter(
+    (item) =>
+      !normalizedQuery ||
+      item.label.toLowerCase().includes(normalizedQuery) ||
+      item.badge.toLowerCase().includes(normalizedQuery),
+  );
 
   const primaryPdf = pdfFiles[0];
+  const runtimeLabel = engine.runtime() === "desktop" ? t("runtimeDesktop") : t("runtimeWasm");
+  const activeNavItem = navItems.find((item) => item.id === tab) ?? navItems[0];
+
+  const activeSubModeLabel =
+    tab === "pdf"
+      ? t(
+          pdfMode === "merge"
+            ? "pdfModeMerge"
+            : pdfMode === "organize"
+              ? "pdfModeOrganize"
+              : pdfMode === "editor"
+                ? "pdfModeEditor"
+                : pdfMode === "toImages"
+                  ? "pdfModeToImages"
+                  : pdfMode === "images"
+                    ? "pdfModeImages"
+                    : "pdfModeTools",
+        )
+      : tab === "archive"
+        ? t(archiveMode === "create" ? "archiveModeCreate" : "archiveModeInspect")
+        : tab === "data"
+          ? t(
+              dataMode === "structured"
+                ? "dataModeStructured"
+                : dataMode === "markdown"
+                  ? "dataModeMarkdown"
+                  : "dataModeCodecs",
+            )
+          : null;
 
   return (
-    <div className="renva-shell">
-      <aside className="renva-sidebar" aria-label="Renva navigation">
-        <div className="renva-brand">
-          <img src={`${import.meta.env.BASE_URL}renva.svg`} width="32" height="32" alt="Renva" />
-          <span className="wordmark">renva</span>
+    <div
+      className={`app-shell ${prefs.sidebarCollapsed ? "sidebar-collapsed" : ""}`}
+      style={{ "--sidebar-width": `${prefs.sidebarWidth}px` } as CSSProperties}
+    >
+      {/* Rivest-style 62px Icon Rail */}
+      <nav className="rail" aria-label="Renva navigation rail">
+        <div className="brand-mark" title="Renva">
+          <img src={`${import.meta.env.BASE_URL}renva.svg`} width="34" height="34" alt="Renva" />
         </div>
-        <nav className="renva-nav">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-button ${tab === item.id ? "active" : ""}`}
-                aria-current={tab === item.id ? "page" : undefined}
-                onClick={() => {
-                  setError("");
-                  setTab(item.id);
-                }}
-              >
-                <Icon size={18} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-        <div className="sidebar-footer">
-          <div className="privacy-pill">
-            <ShieldCheck size={14} />
-            <span>{t("privacyBadge")}</span>
-          </div>
-          <div className="updater-box">
-            <div className="updater-row">
-              <small className="muted">v{APP_VERSION}</small>
-              <button
-                type="button"
-                className="action-button"
-                disabled={checkingUpdate}
-                onClick={() => void handleCheckUpdates()}
-              >
-                <RefreshCw size={12} className={checkingUpdate ? "spin" : ""} />
-                {checkingUpdate ? t("checkingUpdates") : t("checkUpdates")}
-              </button>
-            </div>
-            {updateResult && (
-              <div className="updater-status" role="status">
-                {updateResult.status === "up-to-date" &&
-                  t("upToDate", { version: updateResult.latestVersion })}
-                {updateResult.status === "available" && (
-                  <>
-                    <span>{t("updateAvailable", { version: updateResult.latestVersion })} · </span>
-                    <a
-                      className="updater-link"
-                      href={updateResult.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t("openRelease")}
-                    </a>
-                  </>
-                )}
-                {updateResult.status === "error" && updateResult.message}
-              </div>
-            )}
-          </div>
-        </div>
-      </aside>
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`rail-button ${tab === item.id ? "active" : ""}`}
+              title={item.label}
+              aria-label={item.label}
+              aria-current={tab === item.id ? "page" : undefined}
+              onClick={() => {
+                setError("");
+                setTab(item.id);
+              }}
+            >
+              <Icon size={18} />
+            </button>
+          );
+        })}
+        <div className="rail-spacer" />
+        <button
+          type="button"
+          className="rail-button"
+          title={t("preferencesTitle")}
+          aria-label={t("preferencesTitle")}
+          onClick={() => setPrefsOpen(true)}
+        >
+          <Settings size={18} />
+        </button>
+      </nav>
 
-      <div className="renva-main-wrap">
-        <header className="renva-topbar">
-          <div className="topbar-title">
+      {/* Rivest-style Resizable Workspace Sidebar */}
+      {!prefs.sidebarCollapsed && (
+        <>
+          <aside className="sidebar" aria-label="Renva tools sidebar">
+            <div className="wordmark">renva</div>
+            <button
+              type="button"
+              className="workspace-label"
+              onClick={() => setPrefsOpen(true)}
+            >
+              <span className="workspace-icon">
+                <FolderKanban size={15} />
+              </span>
+              <span>
+                <strong>{t("workspaceTitle")}</strong>
+                <small>
+                  {t(`theme_${prefs.visualTheme}`)} · {t("privacyBadge")}
+                </small>
+              </span>
+            </button>
+
+            <label className="search">
+              <Search size={14} />
+              <input
+                type="text"
+                value={toolQuery}
+                placeholder={t("searchToolsPlaceholder")}
+                onChange={(e) => setToolQuery(e.target.value)}
+              />
+            </label>
+
+            <div className="request-tree">
+              {filteredNavItems.length > 0 && (
+                <div className="collection">
+                  <div className="collection-title">{t("sidebarToolsHeading")}</div>
+                  {filteredNavItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`request-item ${tab === item.id ? "selected" : ""}`}
+                        onClick={() => {
+                          setError("");
+                          setTab(item.id);
+                        }}
+                      >
+                        <span className="method-badge">{item.badge}</span>
+                        <Icon size={14} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredShortcuts.length > 0 && (
+                <div className="collection">
+                  <div className="collection-title">{t("quickPresetsHeading")}</div>
+                  {filteredShortcuts.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`request-item ${item.active ? "selected" : ""}`}
+                      onClick={item.onClick}
+                    >
+                      <span className="method-badge">{item.badge}</span>
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <footer className="sidebar-footer">
+              <span className="online-dot" />
+              <span>{t("privacyBadge")}</span>
+              <span className="sidebar-version">v{APP_VERSION}</span>
+            </footer>
+          </aside>
+
+          <button
+            type="button"
+            className="sidebar-divider"
+            aria-label="Resize sidebar"
+            onPointerDown={startSidebarResize}
+          />
+        </>
+      )}
+
+      {/* Main IDE Workspace Column */}
+      <main className="workspace-main">
+        <header className="topbar">
+          <div className="breadcrumb">
             <span className="mobile-brand">
               <img src={`${import.meta.env.BASE_URL}renva.svg`} width="24" height="24" alt="Renva" />
               <strong>renva</strong>
             </span>
+            <button
+              type="button"
+              className="icon-button desktop-only"
+              title={t("toggleSidebarLabel")}
+              aria-label={t("toggleSidebarLabel")}
+              onClick={() => prefs.toggleSidebarCollapsed()}
+            >
+              {prefs.sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </button>
+            <span className="desktop-only">renva</span>
+            <ChevronRight size={14} className="desktop-only" />
+            <strong>{activeNavItem.label}</strong>
+            {activeSubModeLabel && (
+              <>
+                <ChevronRight size={14} className="desktop-only" />
+                <span className="desktop-only">{activeSubModeLabel}</span>
+              </>
+            )}
+          </div>
+          <div className="topbar-actions">
             <span className="runtime-pill">
               <Layers size={13} />
-              {engine.runtime() === "desktop" ? t("runtimeDesktop") : t("runtimeWasm")}
+              {runtimeLabel}
             </span>
-          </div>
-          <div className="topbar-controls">
+            <div className="divider desktop-only" />
             <button
               type="button"
               className="action-button"
               aria-label={t("languageToggle")}
-              onClick={() => void i18n.changeLanguage(i18n.language === "es" ? "en" : "es")}
+              onClick={() => prefs.setLanguage(prefs.language === "es" ? "en" : "es")}
             >
-              {i18n.language.toUpperCase()}
+              {prefs.language.toUpperCase()}
             </button>
             <button
               type="button"
               className="icon-button"
               aria-label={t("themeToggle")}
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              onClick={() => prefs.setColorMode(prefs.colorMode === "dark" ? "light" : "dark")}
             >
-              {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+              {prefs.colorMode === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </button>
           </div>
         </header>
 
-        <main className="renva-content">
+        {/* IDE Sub-Tool Tabs Bar */}
+        {tab === "pdf" && (
+          <nav className="tabs" aria-label={t("pdfTitle")}>
+            {(
+              [
+                ["merge", "pdfModeMerge"],
+                ["organize", "pdfModeOrganize"],
+                ["editor", "pdfModeEditor"],
+                ["toImages", "pdfModeToImages"],
+                ["images", "pdfModeImages"],
+                ["tools", "pdfModeTools"],
+              ] as const
+            ).map(([mode, key]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-current={pdfMode === mode ? "page" : undefined}
+                className={`request-tab ${pdfMode === mode ? "active" : ""}`}
+                onClick={() => {
+                  setPdfMode(mode);
+                  setError("");
+                  if (mode === "organize" && primaryPdf) {
+                    void loadPdfForSingleMode(primaryPdf.file, "organize");
+                  }
+                }}
+              >
+                {t(key)}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {tab === "archive" && (
+          <nav className="tabs" aria-label={t("archiveTitle")}>
+            <button
+              type="button"
+              aria-current={archiveMode === "create" ? "page" : undefined}
+              className={`request-tab ${archiveMode === "create" ? "active" : ""}`}
+              onClick={() => setArchiveMode("create")}
+            >
+              {t("archiveModeCreate")}
+            </button>
+            <button
+              type="button"
+              aria-current={archiveMode === "inspect" ? "page" : undefined}
+              className={`request-tab ${archiveMode === "inspect" ? "active" : ""}`}
+              onClick={() => setArchiveMode("inspect")}
+            >
+              {t("archiveModeInspect")}
+            </button>
+          </nav>
+        )}
+
+        {tab === "data" && (
+          <nav className="tabs" aria-label={t("dataTitle")}>
+            <button
+              type="button"
+              aria-current={dataMode === "structured" ? "page" : undefined}
+              className={`request-tab ${dataMode === "structured" ? "active" : ""}`}
+              onClick={() => {
+                setDataMode("structured");
+                setDataOutput("");
+              }}
+            >
+              {t("dataModeStructured")}
+            </button>
+            <button
+              type="button"
+              aria-current={dataMode === "markdown" ? "page" : undefined}
+              className={`request-tab ${dataMode === "markdown" ? "active" : ""}`}
+              onClick={() => {
+                setDataMode("markdown");
+                setDataOutput("");
+              }}
+            >
+              {t("dataModeMarkdown")}
+            </button>
+            <button
+              type="button"
+              aria-current={dataMode === "codecs" ? "page" : undefined}
+              className={`request-tab ${dataMode === "codecs" ? "active" : ""}`}
+              onClick={() => {
+                setDataMode("codecs");
+                setError("");
+              }}
+            >
+              {t("dataModeCodecs")}
+            </button>
+          </nav>
+        )}
+
+        <div className="renva-content">
           {error && (
             <div role="alert" className="error-banner">
               <AlertTriangle size={16} />
@@ -1228,6 +1610,15 @@ export default function App() {
                   type="button"
                   className="action-button"
                   disabled={busy || imageFiles.length === 0}
+                  onClick={() => void runInspectImageMeta()}
+                >
+                  <Info size={15} />
+                  {t("inspectMetaBtn")}
+                </button>
+                <button
+                  type="button"
+                  className="action-button"
+                  disabled={busy || imageFiles.length === 0}
                   onClick={() => void runImageOcr()}
                 >
                   <ScanText size={15} />
@@ -1278,6 +1669,57 @@ export default function App() {
                   crop={cropRect}
                   onChange={setCropRect}
                 />
+              )}
+
+              {imageMetaReport && (
+                <div className="card">
+                  <span className="eyebrow">{t("metaReportTitle")}</span>
+                  <div className="meta-summary-grid">
+                    <span className="format-badge">
+                      {imageMetaReport.format} · {imageMetaReport.width}×{imageMetaReport.height}
+                    </span>
+                    <span className="format-badge">
+                      {imageMetaReport.colorType} · {formatBytes(imageMetaReport.fileSize)}
+                    </span>
+                    {imageMetaReport.camera && (
+                      <span className="format-badge">{imageMetaReport.camera}</span>
+                    )}
+                    {imageMetaReport.dateTaken && (
+                      <span className="format-badge">{imageMetaReport.dateTaken}</span>
+                    )}
+                    {imageMetaReport.gpsCoordinates && (
+                      <span className="format-badge">GPS: {imageMetaReport.gpsCoordinates}</span>
+                    )}
+                  </div>
+                  {imageMetaReport.entries.length === 0 ? (
+                    <p className="muted">{t("metaNoExif")}</p>
+                  ) : (
+                    <div className="table-scroll">
+                      <table className="meta-table">
+                        <thead>
+                          <tr>
+                            <th>Group</th>
+                            <th>Tag</th>
+                            <th>Value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {imageMetaReport.entries.map((entry, idx) => (
+                            <tr key={idx}>
+                              <td>{entry.group}</td>
+                              <td>
+                                <strong>{entry.tag}</strong>
+                              </td>
+                              <td>
+                                <code>{entry.value}</code>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               )}
 
               {imageOcrText && (
@@ -1341,33 +1783,6 @@ export default function App() {
                 <h1>{t("pdfTitle")}</h1>
                 <p className="muted">{t("pdfHint")}</p>
               </header>
-              <div className="segmented">
-                {(
-                  [
-                    ["merge", "pdfModeMerge"],
-                    ["organize", "pdfModeOrganize"],
-                    ["editor", "pdfModeEditor"],
-                    ["toImages", "pdfModeToImages"],
-                    ["images", "pdfModeImages"],
-                    ["tools", "pdfModeTools"],
-                  ] as const
-                ).map(([mode, key]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={pdfMode === mode ? "active" : ""}
-                    onClick={() => {
-                      setPdfMode(mode);
-                      setError("");
-                      if (mode === "organize" && primaryPdf) {
-                        void loadPdfForSingleMode(primaryPdf.file, "organize");
-                      }
-                    }}
-                  >
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
 
               <div className="card controls-grid">
                 <label className="field">
@@ -1700,6 +2115,39 @@ export default function App() {
                   </div>
 
                   <div className="card">
+                    <span className="eyebrow">{t("pdfExtraToolsTitle")}</span>
+                    <div className="action-bar">
+                      <button
+                        type="button"
+                        className="action-button"
+                        disabled={busy}
+                        onClick={() => void runSplitPdfAll()}
+                      >
+                        <Scissors size={15} />
+                        {t("splitPdfAllBtn")}
+                      </button>
+                      <button
+                        type="button"
+                        className="action-button"
+                        disabled={busy}
+                        onClick={() => void runExtractPdfImages()}
+                      >
+                        <ImageIcon size={15} />
+                        {t("extractPdfImagesBtn")}
+                      </button>
+                      <button
+                        type="button"
+                        className="action-button"
+                        disabled={busy}
+                        onClick={() => void runRepairPdf()}
+                      >
+                        <Wrench size={15} />
+                        {t("repairPdfBtn")}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="card">
                     <div className="card-header">
                       <span className="eyebrow">{t("pdfSecurityTitle")}</span>
                       {primaryPdf.info?.encrypted && (
@@ -1859,22 +2307,6 @@ export default function App() {
                 <h1>{t("archiveTitle")}</h1>
                 <p className="muted">{t("archiveHint")}</p>
               </header>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={archiveMode === "create" ? "active" : ""}
-                  onClick={() => setArchiveMode("create")}
-                >
-                  {t("archiveModeCreate")}
-                </button>
-                <button
-                  type="button"
-                  className={archiveMode === "inspect" ? "active" : ""}
-                  onClick={() => setArchiveMode("inspect")}
-                >
-                  {t("archiveModeInspect")}
-                </button>
-              </div>
 
               {archiveMode === "create" ? (
                 <>
@@ -2021,30 +2453,12 @@ export default function App() {
                 <h1>{t("dataTitle")}</h1>
                 <p className="muted">{t("dataHint")}</p>
               </header>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={dataMode === "structured" ? "active" : ""}
-                  onClick={() => {
-                    setDataMode("structured");
-                    setDataOutput("");
-                  }}
-                >
-                  {t("dataModeStructured")}
-                </button>
-                <button
-                  type="button"
-                  className={dataMode === "markdown" ? "active" : ""}
-                  onClick={() => {
-                    setDataMode("markdown");
-                    setDataOutput("");
-                  }}
-                >
-                  {t("dataModeMarkdown")}
-                </button>
-              </div>
 
-              {dataMode === "structured" && (
+              {dataMode === "codecs" ? (
+                <CodecStudio onError={setError} />
+              ) : (
+                <>
+                  {dataMode === "structured" && (
                 <div className="card controls-grid">
                   <label className="field">
                     <span>{t("fromFormat")}</span>
@@ -2149,11 +2563,13 @@ export default function App() {
                   </>
                 )}
               </div>
+                </>
+              )}
             </section>
           )}
 
           {tab === "pipelines" && <PipelineRunner onError={setError} />}
-        </main>
+        </div>
 
         <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
           {navItems.map((item) => {
@@ -2174,7 +2590,9 @@ export default function App() {
             );
           })}
         </nav>
-      </div>
+      </main>
+
+      <PreferencesModal open={prefsOpen} onOpenChange={setPrefsOpen} runtimeLabel={runtimeLabel} />
     </div>
   );
 }

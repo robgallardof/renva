@@ -3,18 +3,26 @@ import { renderPdfPagesToImages } from "../lib/pdf-render";
 import type {
   ArchiveEntryInfo,
   ArchiveFileInput,
+  CodecDirection,
+  CodecKind,
   DataFormat,
   DetectedFile,
+  ExtractedPdfImage,
   FaviconAsset,
+  ImageMetadataReport,
   ImageOutput,
   ImageTransformOptions,
+  JwtDecoded,
+  MultiHashOutput,
   PageRotation,
   PdfCompressOutput,
   PdfDocxOutput,
   PdfEditRequest,
   PdfInfo,
   PdfMetadataPatch,
+  PdfSplitPage,
   PdfTextExtraction,
+  UnicodeCharInfo,
   UniversalConvertOptions,
   UniversalConvertOutput,
 } from "./types";
@@ -398,5 +406,93 @@ export const engine = {
       Omit<UniversalConvertOutput, "bytes"> & { bytes: number[] | Uint8Array }
     >("convertFile", { bytes, filename, targetExt: normalized, options: opts });
     return { ...raw, bytes: toBytes(raw.bytes) };
+  },
+
+  async inspectImageMetadata(bytes: Uint8Array): Promise<ImageMetadataReport> {
+    if (isTauri()) {
+      return window.__TAURI__!.core.invoke<ImageMetadataReport>("inspect_image_metadata", {
+        bytes: Array.from(bytes),
+      });
+    }
+    return callWorker<ImageMetadataReport>("inspectImageMetadata", { bytes });
+  },
+
+  async splitPdfAll(bytes: Uint8Array): Promise<PdfSplitPage[]> {
+    if (isTauri()) {
+      const raw = await window.__TAURI__!.core.invoke<
+        (Omit<PdfSplitPage, "bytes"> & { bytes: number[] })[]
+      >("split_pdf_all", { bytes: Array.from(bytes) });
+      return raw.map((p) => ({ ...p, bytes: toBytes(p.bytes) }));
+    }
+    const raw = await callWorker<(Omit<PdfSplitPage, "bytes"> & { bytes: number[] | Uint8Array })[]>(
+      "splitPdfAll",
+      { bytes },
+    );
+    return raw.map((p) => ({ ...p, bytes: toBytes(p.bytes) }));
+  },
+
+  async extractPdfImages(bytes: Uint8Array): Promise<ExtractedPdfImage[]> {
+    if (isTauri()) {
+      const raw = await window.__TAURI__!.core.invoke<
+        (Omit<ExtractedPdfImage, "bytes"> & { bytes: number[] })[]
+      >("extract_pdf_images", { bytes: Array.from(bytes) });
+      return raw.map((img) => ({ ...img, bytes: toBytes(img.bytes) }));
+    }
+    const raw = await callWorker<
+      (Omit<ExtractedPdfImage, "bytes"> & { bytes: number[] | Uint8Array })[]
+    >("extractPdfImages", { bytes });
+    return raw.map((img) => ({ ...img, bytes: toBytes(img.bytes) }));
+  },
+
+  async repairPdf(bytes: Uint8Array): Promise<Uint8Array> {
+    if (isTauri()) {
+      const raw = await window.__TAURI__!.core.invoke<number[]>("repair_pdf", {
+        bytes: Array.from(bytes),
+      });
+      return toBytes(raw);
+    }
+    return toBytes(await callWorker<Uint8Array>("repairPdf", { bytes }));
+  },
+
+  async transformCodec(
+    input: string,
+    codec: CodecKind,
+    direction: CodecDirection,
+  ): Promise<string> {
+    if (isTauri()) {
+      return window.__TAURI__!.core.invoke<string>("transform_codec", { input, codec, direction });
+    }
+    return callWorker<string>("transformCodec", { input, codec, direction });
+  },
+
+  async computeHashes(bytes: Uint8Array): Promise<MultiHashOutput> {
+    if (isTauri()) {
+      return window.__TAURI__!.core.invoke<MultiHashOutput>("compute_hashes", {
+        bytes: Array.from(bytes),
+      });
+    }
+    return callWorker<MultiHashOutput>("computeHashes", { bytes });
+  },
+
+  async inspectUnicode(input: string): Promise<UnicodeCharInfo[]> {
+    if (isTauri()) {
+      return window.__TAURI__!.core.invoke<UnicodeCharInfo[]>("inspect_unicode", { input });
+    }
+    return callWorker<UnicodeCharInfo[]>("inspectUnicode", { input });
+  },
+
+  async decodeJwt(token: string): Promise<JwtDecoded> {
+    if (isTauri()) {
+      return window.__TAURI__!.core.invoke<JwtDecoded>("decode_jwt", { token });
+    }
+    return callWorker<JwtDecoded>("decodeJwt", { token });
+  },
+
+  async base64ToBytes(input: string): Promise<Uint8Array> {
+    if (isTauri()) {
+      const raw = await window.__TAURI__!.core.invoke<number[]>("base64_to_bytes", { input });
+      return toBytes(raw);
+    }
+    return toBytes(await callWorker<Uint8Array>("base64ToBytes", { input }));
   },
 };

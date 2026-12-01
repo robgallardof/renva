@@ -1215,6 +1215,168 @@ pub fn decrypt_pdf(bytes: &[u8], password: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfSplitPage {
+    pub page: u32,
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Splits every page of a PDF into its own standalone 1-page PDF (iLovePDF Split-All parity).
+pub fn split_pdf_all(bytes: &[u8]) -> Result<Vec<PdfSplitPage>, String> {
+    let info = inspect_pdf(bytes)?;
+    if info.encrypted {
+        return Err("PDF is encrypted; unlock it before splitting.".into());
+    }
+    let mut pages = Vec::with_capacity(info.page_count);
+    for page_num in 1..=(info.page_count as u32) {
+        let single = extract_and_rotate_pages(bytes, &[page_num], &[])?;
+        pages.push(PdfSplitPage {
+            page: page_num,
+            name: format!("page-{page_num}.pdf"),
+            bytes: single,
+        });
+    }
+    Ok(pages)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtractedPdfImage {
+    pub name: String,
+    pub mime: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: Vec<u8>,
+}
+
+/// Extracts original embedded images (JPEG / FlateDecode RGB/Gray) directly from a PDF without loss.
+pub fn extract_pdf_images(bytes: &[u8]) -> Result<Vec<ExtractedPdfImage>, String> {
+    let doc = Document::load_mem(bytes).map_err(|e| format!("Invalid PDF: {e}"))?;
+    if doc.is_encrypted() {
+        return Err("PDF is encrypted; unlock it before extracting images.".into());
+    }
+
+    let mut extracted = Vec::new();
+    let mut index = 0usize;
+
+    for obj in doc.objects.values() {
+        let Object::Stream(stream) = obj else {
+            continue;
+        };
+        if stream
+            .dict
+            .get(b"Subtype")
+            .ok()
+            .and_then(|o| o.as_name().ok())
+            != Some(b"Image".as_slice())
+        {
+            continue;
+        }
+        let w = stream
+            .dict
+            .get(b"Width")
+            .ok()
+            .and_then(|o| o.as_i64().ok())
+            .unwrap_or(0) as u32;
+        let h = stream
+            .dict
+            .get(b"Height")
+            .ok()
+            .and_then(|o| o.as_i64().ok())
+            .unwrap_or(0) as u32;
+        if w == 0 || h == 0 {
+            continue;
+        }
+
+        let filter_name = stream
+            .dict
+            .get(b"Filter")
+            .ok()
+            .and_then(|o| o.as_name().ok());
+
+        if filter_name == Some(b"DCTDecode".as_slice()) {
+            index += 1;
+            extracted.push(ExtractedPdfImage {
+                name: format!("image-{index}.jpg"),
+                mime: "image/jpeg".into(),
+                width: w,
+                height: h,
+                bytes: stream.content.clone(),
+            });
+            continue;
+        }
+
+        if let Ok(raw) = stream.decompressed_content() {
+            let cs = stream
+                .dict
+                .get(b"ColorSpace")
+                .ok()
+                .and_then(|o| o.as_name().ok());
+            let mut png_bytes = Vec::new();
+            let encoded_ok = if cs == Some(b"DeviceRGB".as_slice())
+                && raw.len() == (w as usize) * (h as usize) * 3
+            {
+                image::RgbImage::from_raw(w, h, raw)
+                    .and_then(|rgb| {
+                        image::DynamicImage::ImageRgb8(rgb)
+                            .write_to(
+                                &mut std::io::Cursor::new(&mut png_bytes),
+                                image::ImageFormat::Png,
+                            )
+                            .ok()
+                    })
+                    .is_some()
+            } else if cs == Some(b"DeviceGray".as_slice())
+                && raw.len() == (w as usize) * (h as usize)
+            {
+                image::GrayImage::from_raw(w, h, raw)
+                    .and_then(|gray| {
+                        image::DynamicImage::ImageLuma8(gray)
+                            .write_to(
+                                &mut std::io::Cursor::new(&mut png_bytes),
+                                image::ImageFormat::Png,
+                            )
+                            .ok()
+                    })
+                    .is_some()
+            } else {
+                false
+            };
+
+            if encoded_ok && !png_bytes.is_empty() {
+                index += 1;
+                extracted.push(ExtractedPdfImage {
+                    name: format!("image-{index}.png"),
+                    mime: "image/png".into(),
+                    width: w,
+                    height: h,
+                    bytes: png_bytes,
+                });
+            }
+        }
+    }
+
+    Ok(extracted)
+}
+
+/// Repairs and cleans a PDF by pruning orphaned objects, rebuilding the cross-reference table, and compressing streams.
+pub fn repair_pdf(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut doc = Document::load_mem(bytes).map_err(|e| format!("Invalid PDF: {e}"))?;
+    if doc.is_encrypted() {
+        return Err("PDF is encrypted; unlock it before repairing.".into());
+    }
+    doc.prune_objects();
+    doc.renumber_objects();
+    doc.compress();
+    doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+    let mut out = Vec::new();
+    doc.save_to(&mut out)
+        .map_err(|e| format!("Could not save repaired PDF: {e}"))?;
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1337,5 +1499,23 @@ mod tests {
         assert!(!inspect_pdf(&unlocked).unwrap().encrypted);
         let text = extract_pdf_text(&unlocked).unwrap();
         assert!(text.pages[0].contains("Confidential"));
+
+        // Verify split_pdf_all, extract_pdf_images, and repair_pdf
+        let img = sample_png(96, 64);
+        let two_page_pdf = images_to_pdf(&[&img, &img]).unwrap();
+        let split = split_pdf_all(&two_page_pdf).unwrap();
+        assert_eq!(split.len(), 2);
+        assert_eq!(split[0].name, "page-1.pdf");
+        assert_eq!(inspect_pdf(&split[1].bytes).unwrap().page_count, 1);
+
+        let extracted_imgs = extract_pdf_images(&two_page_pdf).unwrap();
+        assert_eq!(extracted_imgs.len(), 2);
+        assert_eq!(
+            (extracted_imgs[0].width, extracted_imgs[0].height),
+            (96, 64)
+        );
+
+        let repaired = repair_pdf(&two_page_pdf).unwrap();
+        assert_eq!(inspect_pdf(&repaired).unwrap().page_count, 2);
     }
 }

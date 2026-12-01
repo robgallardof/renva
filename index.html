@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-theme="dark">
+<html lang="es" data-theme="dark" data-palette="glacier">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,9 +7,20 @@
     <meta name="description" content="Renva — Local-first universal file converter, lossless HD image studio, and PDF toolkit." />
     <link rel="icon" type="image/svg+xml" href="./renva.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./startup.css" />
     <title>Renva — Local file toolkit</title>
   </head>
   <body>
+    <div id="startup-loader" role="status" aria-live="polite">
+      <div class="startup-inner">
+        <img class="startup-logo" src="./renva.svg" width="88" height="88" alt="Renva" />
+        <h1 class="startup-name">renva</h1>
+        <p id="startup-status" class="startup-status">Preparing workspace…</p>
+        <div class="startup-track" aria-hidden="true"></div>
+        <button id="startup-retry" class="startup-retry" type="button" hidden>Try again</button>
+      </div>
+    </div>
+    <script src="./startup.js"></script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

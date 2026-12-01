@@ -5,6 +5,7 @@ members = [
     "crates/core-image",
     "crates/core-pdf",
     "crates/core-archive",
+    "crates/core-codec",
     "crates/core-docs",
     "crates/core-convert",
     "crates/wasm-bridge",

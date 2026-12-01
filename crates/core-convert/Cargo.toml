@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 base64 = "0.22"
 renva-core-archive = { path = "../core-archive" }
+renva-core-codec = { path = "../core-codec" }
 renva-core-docs = { path = "../core-docs" }
 renva-core-domain = { path = "../core-domain" }
 renva-core-image = { path = "../core-image" }
