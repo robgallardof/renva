@@ -16,6 +16,7 @@ import { engine } from "../engine";
 import type { RectAnnotation, StrokeAnnotation, TextAnnotation } from "../engine/types";
 import { downloadBytes, replaceExtension } from "../lib/format";
 import { renderPdfPageToCanvas } from "../lib/pdf-render";
+import { SwitchRow } from "./ui/Switch";
 
 type EditorTool = "text" | "highlight" | "draw" | "redact";
 
@@ -187,7 +188,7 @@ export default function PdfEditor({ filename, bytes, onError }: Props) {
   return (
     <div className="pdf-editor">
       <div className="card editor-toolbar-card">
-        <div className="segmented">
+        <div className="ui-tabs-list" role="toolbar" aria-label="PDF tools">
           {(
             [
               ["draw", PenTool, "pdfToolDraw"],
@@ -199,7 +200,8 @@ export default function PdfEditor({ filename, bytes, onError }: Props) {
             <button
               key={id}
               type="button"
-              className={tool === id ? "active" : ""}
+              data-state={tool === id ? "active" : "inactive"}
+              className="ui-tabs-trigger"
               onClick={() => setTool(id)}
             >
               <Icon size={14} />
@@ -239,14 +241,11 @@ export default function PdfEditor({ filename, bytes, onError }: Props) {
               onChange={(e) => setWatermarkText(e.target.value)}
             />
           </label>
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={addPageNumbers}
-              onChange={(e) => setAddPageNumbers(e.target.checked)}
-            />
-            <span>{t("pageNumbersLabel")}</span>
-          </label>
+          <SwitchRow
+            checked={addPageNumbers}
+            onCheckedChange={setAddPageNumbers}
+            label={t("pageNumbersLabel")}
+          />
         </div>
 
         <div className="action-bar">

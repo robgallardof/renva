@@ -24,7 +24,7 @@ All R-Suite apps standardize on the exact same battle-tested frontend libraries 
 | --- | --- |
 | **Framework & Build** | React 19 + TypeScript + Vite 6 + pnpm (`pnpm-workspace.yaml` with explicit `allowBuilds`) |
 | **State & Persistence** | `zustand` (`persist` middleware) for theme, palette, cursor pack, density, font size (`12–16px`), sidebar width, and language |
-| **Accessible Modals** | `@radix-ui/react-dialog` for Preferences and dialogs |
+| **Shadcn / Radix UI Kit** | Reusable `src/components/ui/` primitives built on `@radix-ui/react-dialog`, `@radix-ui/react-tabs`, `@radix-ui/react-switch`, `@radix-ui/react-slider`, `class-variance-authority`, and `clsx` (`Button`, `Tabs`, `SwitchRow`, `SliderField`, `FileDropzone`) — zero raw `<input type="file">` or native checkboxes |
 | **Icons** | `lucide-react` |
 | **Localization** | `i18next` + `react-i18next` with full **ES + EN** parity |
 | **Typography** | Self-hosted `Poppins` (`400`, `500`, `600`, `700` `.woff2` in `src/assets/fonts/`) — zero Google Fonts requests |

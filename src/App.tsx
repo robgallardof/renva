@@ -5,28 +5,37 @@ import {
   Archive,
   ArrowLeft,
   ArrowRight,
+  Binary,
+  Braces,
   Check,
   ChevronRight,
   Code2,
+  Combine,
   Copy,
   Crop,
   Download,
   FileCode2,
   FileText,
+  FolderArchive,
   FolderKanban,
+  FolderSearch,
   Image as ImageIcon,
+  ImagePlus,
   Info,
   Layers,
+  LayoutGrid,
   LoaderCircle,
   Lock,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  PenTool,
   RotateCw,
   ScanText,
   Scissors,
   Search,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
@@ -71,6 +80,11 @@ import PdfEditor from "./components/PdfEditor";
 import PipelineRunner from "./components/PipelineRunner";
 import PreferencesModal from "./components/PreferencesModal";
 import UniversalConverter from "./components/UniversalConverter";
+import { Button } from "./components/ui/Button";
+import { FileDropzone } from "./components/ui/FileDropzone";
+import { SliderField } from "./components/ui/Slider";
+import { SwitchRow } from "./components/ui/Switch";
+import { Tabs, TabsList, TabsTrigger } from "./components/ui/Tabs";
 
 type Tab = "home" | "images" | "pdf" | "archive" | "data" | "pipelines";
 type PdfMode = "merge" | "organize" | "editor" | "toImages" | "images" | "tools";
@@ -1232,95 +1246,88 @@ export default function App() {
           </div>
         </header>
 
-        {/* IDE Sub-Tool Tabs Bar */}
+        {/* Shadcn Radix Sub-Tool Tabs Bar */}
         {tab === "pdf" && (
-          <nav className="tabs" aria-label={t("pdfTitle")}>
-            {(
-              [
-                ["merge", "pdfModeMerge"],
-                ["organize", "pdfModeOrganize"],
-                ["editor", "pdfModeEditor"],
-                ["toImages", "pdfModeToImages"],
-                ["images", "pdfModeImages"],
-                ["tools", "pdfModeTools"],
-              ] as const
-            ).map(([mode, key]) => (
-              <button
-                key={mode}
-                type="button"
-                aria-current={pdfMode === mode ? "page" : undefined}
-                className={`request-tab ${pdfMode === mode ? "active" : ""}`}
-                onClick={() => {
-                  setPdfMode(mode);
-                  setError("");
-                  if (mode === "organize" && primaryPdf) {
-                    void loadPdfForSingleMode(primaryPdf.file, "organize");
-                  }
-                }}
-              >
-                {t(key)}
-              </button>
-            ))}
-          </nav>
+          <div className="studio-tabs-bar">
+            <Tabs
+              value={pdfMode}
+              onValueChange={(val) => {
+                const mode = val as PdfMode;
+                setPdfMode(mode);
+                setError("");
+                if (mode === "organize" && primaryPdf) {
+                  void loadPdfForSingleMode(primaryPdf.file, "organize");
+                }
+              }}
+            >
+              <TabsList aria-label={t("pdfTitle")}>
+                {(
+                  [
+                    ["merge", Combine, "pdfModeMerge"],
+                    ["organize", LayoutGrid, "pdfModeOrganize"],
+                    ["editor", PenTool, "pdfModeEditor"],
+                    ["toImages", ImageIcon, "pdfModeToImages"],
+                    ["images", ImagePlus, "pdfModeImages"],
+                    ["tools", SlidersHorizontal, "pdfModeTools"],
+                  ] as const
+                ).map(([mode, Icon, key]) => (
+                  <TabsTrigger key={mode} value={mode}>
+                    <Icon size={14} />
+                    <span>{t(key)}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
         )}
 
         {tab === "archive" && (
-          <nav className="tabs" aria-label={t("archiveTitle")}>
-            <button
-              type="button"
-              aria-current={archiveMode === "create" ? "page" : undefined}
-              className={`request-tab ${archiveMode === "create" ? "active" : ""}`}
-              onClick={() => setArchiveMode("create")}
+          <div className="studio-tabs-bar">
+            <Tabs
+              value={archiveMode}
+              onValueChange={(val) => setArchiveMode(val as "create" | "inspect")}
             >
-              {t("archiveModeCreate")}
-            </button>
-            <button
-              type="button"
-              aria-current={archiveMode === "inspect" ? "page" : undefined}
-              className={`request-tab ${archiveMode === "inspect" ? "active" : ""}`}
-              onClick={() => setArchiveMode("inspect")}
-            >
-              {t("archiveModeInspect")}
-            </button>
-          </nav>
+              <TabsList aria-label={t("archiveTitle")}>
+                <TabsTrigger value="create">
+                  <FolderArchive size={14} />
+                  <span>{t("archiveModeCreate")}</span>
+                </TabsTrigger>
+                <TabsTrigger value="inspect">
+                  <FolderSearch size={14} />
+                  <span>{t("archiveModeInspect")}</span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         )}
 
         {tab === "data" && (
-          <nav className="tabs" aria-label={t("dataTitle")}>
-            <button
-              type="button"
-              aria-current={dataMode === "structured" ? "page" : undefined}
-              className={`request-tab ${dataMode === "structured" ? "active" : ""}`}
-              onClick={() => {
-                setDataMode("structured");
-                setDataOutput("");
-              }}
-            >
-              {t("dataModeStructured")}
-            </button>
-            <button
-              type="button"
-              aria-current={dataMode === "markdown" ? "page" : undefined}
-              className={`request-tab ${dataMode === "markdown" ? "active" : ""}`}
-              onClick={() => {
-                setDataMode("markdown");
-                setDataOutput("");
-              }}
-            >
-              {t("dataModeMarkdown")}
-            </button>
-            <button
-              type="button"
-              aria-current={dataMode === "codecs" ? "page" : undefined}
-              className={`request-tab ${dataMode === "codecs" ? "active" : ""}`}
-              onClick={() => {
-                setDataMode("codecs");
+          <div className="studio-tabs-bar">
+            <Tabs
+              value={dataMode}
+              onValueChange={(val) => {
+                const mode = val as "structured" | "markdown" | "codecs";
+                setDataMode(mode);
                 setError("");
+                if (mode !== "codecs") setDataOutput("");
               }}
             >
-              {t("dataModeCodecs")}
-            </button>
-          </nav>
+              <TabsList aria-label={t("dataTitle")}>
+                <TabsTrigger value="structured">
+                  <Braces size={14} />
+                  <span>{t("dataModeStructured")}</span>
+                </TabsTrigger>
+                <TabsTrigger value="markdown">
+                  <FileCode2 size={14} />
+                  <span>{t("dataModeMarkdown")}</span>
+                </TabsTrigger>
+                <TabsTrigger value="codecs">
+                  <Binary size={14} />
+                  <span>{t("dataModeCodecs")}</span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         )}
 
         <div className="renva-content">
@@ -1340,440 +1347,430 @@ export default function App() {
                 <p className="muted">{t("imageHint")}</p>
               </header>
 
-              <div className="suggested-actions">
-                <button type="button" className="action-button" onClick={() => applyImagePreset("lossless")}>
+              <div className="preset-strip">
+                <Button size="sm" variant="outline" onClick={() => applyImagePreset("lossless")}>
                   {t("presetLosslessHd")}
-                </button>
-                <button type="button" className="action-button" onClick={() => applyImagePreset("upscale2x")}>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => applyImagePreset("upscale2x")}>
                   {t("presetUpscale2x")}
-                </button>
-                <button type="button" className="action-button" onClick={() => applyImagePreset("enhance")}>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => applyImagePreset("enhance")}>
                   {t("presetEnhanceHd")}
-                </button>
-                <button type="button" className="action-button" onClick={() => applyImagePreset("fullhd")}>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => applyImagePreset("fullhd")}>
                   {t("presetFullHd")}
-                </button>
-                <button type="button" className="action-button" onClick={() => applyImagePreset("webfast")}>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => applyImagePreset("webfast")}>
                   {t("presetWebFast")}
-                </button>
+                </Button>
               </div>
 
-              <div className="card controls-grid">
-                <label className="field">
-                  <span>{t("chooseFiles")}</span>
-                  <input
-                    type="file"
+              <div className="studio-split">
+                <div className="studio-stage">
+                  <FileDropzone
+                    compact={imageFiles.length > 0}
+                    title={
+                      imageFiles.length > 0
+                        ? `${imageFiles.length} ${imageFiles.length === 1 ? imageFiles[0].name : "images queued"}`
+                        : t("chooseFiles")
+                    }
+                    subtitle="PNG · JPG · WebP · SVG · TIFF · TGA · QOI · ICO · GIF · BMP"
+                    buttonLabel={t("chooseFiles")}
                     accept="image/*,.svg,.tga,.qoi,.ppm,.pnm,.tiff,.tif"
                     multiple
-                    onChange={(e) => {
-                      void readBrowserFiles(e.target.files).then((loaded) => {
+                    badges={
+                      imageFiles.length === 0
+                        ? ["Lossless PNG", "TinyPNG 8-bit", "Lanczos 4K", "Real EXIF"]
+                        : undefined
+                    }
+                    onFiles={(files) => {
+                      void readBrowserFiles(files).then((loaded) => {
                         setImageFiles((prev) => [...prev, ...loaded]);
                         setImageResults([]);
                       });
-                      e.target.value = "";
                     }}
                   />
-                </label>
-                <label className="field">
-                  <span>{t("targetFormat")}</span>
-                  <select
-                    value={targetFormat}
-                    onChange={(e) => setTargetFormat(e.target.value as ImageFormatTarget)}
-                  >
-                    {imageFormats.map((fmt) => (
-                      <option key={fmt} value={fmt}>
-                        {fmt.toUpperCase()}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field">
-                  <span>{t("compressionMode")}</span>
-                  <select
-                    value={compressionMode}
-                    onChange={(e) => setCompressionMode(e.target.value as CompressionMode)}
-                  >
-                    <option value="lossless">{t("modeLossless")}</option>
-                    <option value="balanced">{t("modeBalanced")}</option>
-                    <option value="max">{t("modeMax")}</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>
-                    {t("quality")}: {quality}%
-                  </span>
-                  <input
-                    type="range"
-                    min={15}
-                    max={100}
-                    value={quality}
-                    onChange={(e) => setQuality(Number(e.target.value))}
-                  />
-                </label>
-                <label className="field">
-                  <span>{t("targetMaxKb")}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Auto"
-                    value={targetMaxKb}
-                    onChange={(e) => setTargetMaxKb(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  <span>{t("upscaleFactor")}</span>
-                  <select
-                    value={scaleFactor}
-                    onChange={(e) => setScaleFactor(Number(e.target.value))}
-                  >
-                    <option value={0.5}>0.5x</option>
-                    <option value={1}>1x (Original)</option>
-                    <option value={1.5}>1.5x</option>
-                    <option value={2}>2x (HD)</option>
-                    <option value={3}>3x</option>
-                    <option value={4}>4x (4K)</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>{t("maxWidth")}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Auto"
-                    value={maxWidth}
-                    onChange={(e) => setMaxWidth(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  <span>{t("maxHeight")}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Auto"
-                    value={maxHeight}
-                    onChange={(e) => setMaxHeight(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  <span>{t("rotate")}</span>
-                  <select
-                    value={rotate}
-                    onChange={(e) => setRotate(Number(e.target.value) as 0 | 90 | 180 | 270)}
-                  >
-                    <option value={0}>0°</option>
-                    <option value={90}>90°</option>
-                    <option value={180}>180°</option>
-                    <option value={270}>270°</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>
-                    {t("sharpenLabel")}: {sharpen}%
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={sharpen}
-                    onChange={(e) => setSharpen(Number(e.target.value))}
-                  />
-                </label>
-                <label className="field">
-                  <span>
-                    {t("denoiseLabel")}: {denoise}%
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={denoise}
-                    onChange={(e) => setDenoise(Number(e.target.value))}
-                  />
-                </label>
-                <label className="field">
-                  <span>
-                    {t("brightnessLabel")}: {brightness}
-                  </span>
-                  <input
-                    type="range"
-                    min={-50}
-                    max={50}
-                    value={brightness}
-                    onChange={(e) => setBrightness(Number(e.target.value))}
-                  />
-                </label>
-                <label className="field">
-                  <span>
-                    {t("contrastLabel")}: {contrast}
-                  </span>
-                  <input
-                    type="range"
-                    min={-50}
-                    max={50}
-                    value={contrast}
-                    onChange={(e) => setContrast(Number(e.target.value))}
-                  />
-                </label>
-                <label className="field">
-                  <span>
-                    {t("saturationLabel")}: {saturation}%
-                  </span>
-                  <input
-                    type="range"
-                    min={-100}
-                    max={100}
-                    value={saturation}
-                    onChange={(e) => setSaturation(Number(e.target.value))}
-                  />
-                </label>
-                <label className="field">
-                  <span>{t("svgScale")}: {svgScale}x</span>
-                  <input
-                    type="range"
-                    min={1}
-                    max={6}
-                    step={0.5}
-                    value={svgScale}
-                    onChange={(e) => setSvgScale(Number(e.target.value))}
-                  />
-                </label>
-                <label className="field">
-                  <span>{t("bgFillLabel")}</span>
-                  <input
-                    type="color"
-                    value={backgroundHex}
-                    onChange={(e) => setBackgroundHex(e.target.value)}
-                  />
-                </label>
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={autoEnhance}
-                    onChange={(e) => setAutoEnhance(e.target.checked)}
-                  />
-                  <span>{t("autoEnhanceHd")}</span>
-                </label>
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={preserveAspect}
-                    onChange={(e) => setPreserveAspect(e.target.checked)}
-                  />
-                  <span>{t("preserveAspect")}</span>
-                </label>
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={flipH}
-                    onChange={(e) => setFlipH(e.target.checked)}
-                  />
-                  <span>{t("flipH")}</span>
-                </label>
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={flipV}
-                    onChange={(e) => setFlipV(e.target.checked)}
-                  />
-                  <span>{t("flipV")}</span>
-                </label>
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={grayscale}
-                    onChange={(e) => setGrayscale(e.target.checked)}
-                  />
-                  <span>{t("grayscale")}</span>
-                </label>
-              </div>
 
-              <div className="action-bar">
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={busy || imageFiles.length === 0}
-                  onClick={() => void runImageBatch()}
-                >
-                  {busy ? <LoaderCircle size={16} className="spin" /> : <ImageIcon size={16} />}
-                  {busy ? t("converting") : `${t("convertAll")} (${imageFiles.length})`}
-                </button>
-                <button
-                  type="button"
-                  className="action-button"
-                  disabled={busy || imageFiles.length === 0}
-                  onClick={() => setShowVisualCrop((v) => !v)}
-                >
-                  <Crop size={15} />
-                  {t("visualCropToggle")}
-                </button>
-                <button
-                  type="button"
-                  className="action-button"
-                  disabled={busy || imageFiles.length === 0}
-                  onClick={() => void runInspectImageMeta()}
-                >
-                  <Info size={15} />
-                  {t("inspectMetaBtn")}
-                </button>
-                <button
-                  type="button"
-                  className="action-button"
-                  disabled={busy || imageFiles.length === 0}
-                  onClick={() => void runImageOcr()}
-                >
-                  <ScanText size={15} />
-                  {ocrProgress !== null
-                    ? t("ocrRunning", { pct: ocrProgress })
-                    : t("ocrRunButton")}
-                </button>
-                <button
-                  type="button"
-                  className="action-button"
-                  disabled={busy || imageFiles.length === 0}
-                  onClick={() => void runFaviconPack()}
-                >
-                  <Sparkles size={15} />
-                  {t("faviconPack")}
-                </button>
-                {imageResults.length > 1 && (
-                  <button
-                    type="button"
-                    className="action-button"
-                    disabled={busy}
-                    onClick={() => void downloadImagesAsZip()}
-                  >
-                    <Archive size={15} />
-                    {t("downloadZip")}
-                  </button>
-                )}
-                {imageFiles.length > 0 && (
-                  <button
-                    type="button"
-                    className="action-button"
-                    onClick={() => {
-                      setImageFiles([]);
-                      setImageResults([]);
-                      setCropRect(null);
-                      setImageOcrText("");
-                    }}
-                  >
-                    <Trash2 size={15} />
-                    {t("clear")}
-                  </button>
-                )}
-              </div>
+                  {imageFiles.length > 0 && (
+                    <div className="action-bar">
+                      <Button
+                        size="sm"
+                        variant={showVisualCrop ? "secondary" : "outline"}
+                        disabled={busy}
+                        onClick={() => setShowVisualCrop((v) => !v)}
+                      >
+                        <Crop size={14} />
+                        {t("visualCropToggle")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void runInspectImageMeta()}
+                      >
+                        <Info size={14} />
+                        {t("inspectMetaBtn")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void runImageOcr()}
+                      >
+                        <ScanText size={14} />
+                        {ocrProgress !== null
+                          ? t("ocrRunning", { pct: ocrProgress })
+                          : t("ocrRunButton")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void runFaviconPack()}
+                      >
+                        <Sparkles size={14} />
+                        {t("faviconPack")}
+                      </Button>
+                      {imageResults.length > 1 && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void downloadImagesAsZip()}
+                        >
+                          <Archive size={14} />
+                          {t("downloadZip")}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setImageFiles([]);
+                          setImageResults([]);
+                          setCropRect(null);
+                          setImageOcrText("");
+                          setImageMetaReport(null);
+                        }}
+                      >
+                        <Trash2 size={14} />
+                        {t("clear")}
+                      </Button>
+                    </div>
+                  )}
 
-              {showVisualCrop && cropPreviewUrl && (
-                <ImageCropPreview
-                  imageUrl={cropPreviewUrl}
-                  crop={cropRect}
-                  onChange={setCropRect}
-                />
-              )}
+                  {showVisualCrop && cropPreviewUrl && (
+                    <ImageCropPreview
+                      imageUrl={cropPreviewUrl}
+                      crop={cropRect}
+                      onChange={setCropRect}
+                    />
+                  )}
 
-              {imageMetaReport && (
-                <div className="card">
-                  <span className="eyebrow">{t("metaReportTitle")}</span>
-                  <div className="meta-summary-grid">
-                    <span className="format-badge">
-                      {imageMetaReport.format} · {imageMetaReport.width}×{imageMetaReport.height}
-                    </span>
-                    <span className="format-badge">
-                      {imageMetaReport.colorType} · {formatBytes(imageMetaReport.fileSize)}
-                    </span>
-                    {imageMetaReport.camera && (
-                      <span className="format-badge">{imageMetaReport.camera}</span>
-                    )}
-                    {imageMetaReport.dateTaken && (
-                      <span className="format-badge">{imageMetaReport.dateTaken}</span>
-                    )}
-                    {imageMetaReport.gpsCoordinates && (
-                      <span className="format-badge">GPS: {imageMetaReport.gpsCoordinates}</span>
-                    )}
-                  </div>
-                  {imageMetaReport.entries.length === 0 ? (
-                    <p className="muted">{t("metaNoExif")}</p>
-                  ) : (
-                    <div className="table-scroll">
-                      <table className="meta-table">
-                        <thead>
-                          <tr>
-                            <th>Group</th>
-                            <th>Tag</th>
-                            <th>Value</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {imageMetaReport.entries.map((entry, idx) => (
-                            <tr key={idx}>
-                              <td>{entry.group}</td>
-                              <td>
-                                <strong>{entry.tag}</strong>
-                              </td>
-                              <td>
-                                <code>{entry.value}</code>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  {imageMetaReport && (
+                    <div className="card">
+                      <span className="eyebrow">{t("metaReportTitle")}</span>
+                      <div className="meta-summary-grid">
+                        <span className="format-badge">
+                          {imageMetaReport.format} · {imageMetaReport.width}×{imageMetaReport.height}
+                        </span>
+                        <span className="format-badge">
+                          {imageMetaReport.colorType} · {formatBytes(imageMetaReport.fileSize)}
+                        </span>
+                        {imageMetaReport.camera && (
+                          <span className="format-badge">{imageMetaReport.camera}</span>
+                        )}
+                        {imageMetaReport.dateTaken && (
+                          <span className="format-badge">{imageMetaReport.dateTaken}</span>
+                        )}
+                        {imageMetaReport.gpsCoordinates && (
+                          <span className="format-badge">GPS: {imageMetaReport.gpsCoordinates}</span>
+                        )}
+                      </div>
+                      {imageMetaReport.entries.length === 0 ? (
+                        <p className="muted">{t("metaNoExif")}</p>
+                      ) : (
+                        <div className="table-scroll">
+                          <table className="meta-table">
+                            <thead>
+                              <tr>
+                                <th>Group</th>
+                                <th>Tag</th>
+                                <th>Value</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {imageMetaReport.entries.map((entry, idx) => (
+                                <tr key={idx}>
+                                  <td>{entry.group}</td>
+                                  <td>
+                                    <strong>{entry.tag}</strong>
+                                  </td>
+                                  <td>
+                                    <code>{entry.value}</code>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {imageOcrText && (
+                    <div className="code-pane">
+                      <div className="code-pane-header">
+                        <span>{t("ocrResultLabel")}</span>
+                      </div>
+                      <textarea rows={6} readOnly value={imageOcrText} />
+                    </div>
+                  )}
+
+                  {imageResults.length > 0 && (
+                    <div className="results-grid">
+                      {imageResults.map((item) => {
+                        const pct = savingsPercent(item.output.originalSize, item.output.outputSize);
+                        return (
+                          <article className="card result-card" key={item.id}>
+                            <ImageCompareSlider
+                              beforeUrl={item.beforeUrl}
+                              afterUrl={item.afterUrl}
+                              beforeSize={item.output.originalSize}
+                              afterSize={item.output.outputSize}
+                              alt={item.outputName}
+                            />
+                            <div className="result-meta">
+                              <strong>{item.outputName}</strong>
+                              <small className="muted">
+                                {item.output.width}×{item.output.height} ·{" "}
+                                {pct >= 0
+                                  ? t("savedPct", { pct })
+                                  : t("largerPct", { pct: Math.abs(pct) })}
+                              </small>
+                              {item.output.metadataStripped && (
+                                <small className="ok-tag">{t("exifStripped")}</small>
+                              )}
+                              {item.output.warnings.map((w, i) => (
+                                <small key={i} className="warn-text">
+                                  {w}
+                                </small>
+                              ))}
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                downloadBytes(item.output.bytes, item.outputName, item.output.mime)
+                              }
+                            >
+                              <Download size={14} />
+                              {t("download")}
+                            </Button>
+                          </article>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
-              )}
 
-              {imageOcrText && (
-                <div className="card">
-                  <span className="eyebrow">{t("ocrResultLabel")}</span>
-                  <textarea rows={6} readOnly value={imageOcrText} />
-                </div>
-              )}
-
-              {imageResults.length > 0 && (
-                <div className="results-grid">
-                  {imageResults.map((item) => {
-                    const pct = savingsPercent(item.output.originalSize, item.output.outputSize);
-                    return (
-                      <article className="card result-card" key={item.id}>
-                        <ImageCompareSlider
-                          beforeUrl={item.beforeUrl}
-                          afterUrl={item.afterUrl}
-                          beforeSize={item.output.originalSize}
-                          afterSize={item.output.outputSize}
-                          alt={item.outputName}
-                        />
-                        <div className="result-meta">
-                          <strong>{item.outputName}</strong>
-                          <small className="muted">
-                            {item.output.width}×{item.output.height} ·{" "}
-                            {pct >= 0
-                              ? t("savedPct", { pct })
-                              : t("largerPct", { pct: Math.abs(pct) })}
-                          </small>
-                          {item.output.metadataStripped && (
-                            <small className="ok-tag">{t("exifStripped")}</small>
-                          )}
-                          {item.output.warnings.map((w, i) => (
-                            <small key={i} className="warn-text">
-                              {w}
-                            </small>
-                          ))}
-                        </div>
-                        <button
-                          type="button"
-                          className="action-button"
-                          onClick={() =>
-                            downloadBytes(item.output.bytes, item.outputName, item.output.mime)
-                          }
+                <aside className="card studio-inspector">
+                  <div className="inspector-group">
+                    <span className="eyebrow">{t("targetFormat")}</span>
+                    <div className="inspector-row-2">
+                      <label className="field">
+                        <span>{t("targetFormat")}</span>
+                        <select
+                          value={targetFormat}
+                          onChange={(e) => setTargetFormat(e.target.value as ImageFormatTarget)}
                         >
-                          <Download size={14} />
-                          {t("download")}
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
+                          {imageFormats.map((fmt) => (
+                            <option key={fmt} value={fmt}>
+                              {fmt.toUpperCase()}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>{t("compressionMode")}</span>
+                        <select
+                          value={compressionMode}
+                          onChange={(e) => setCompressionMode(e.target.value as CompressionMode)}
+                        >
+                          <option value="lossless">{t("modeLossless")}</option>
+                          <option value="balanced">{t("modeBalanced")}</option>
+                          <option value="max">{t("modeMax")}</option>
+                        </select>
+                      </label>
+                    </div>
+                    <SliderField
+                      label={t("quality")}
+                      valueLabel={`${quality}%`}
+                      value={quality}
+                      min={15}
+                      max={100}
+                      onChange={setQuality}
+                    />
+                    <div className="inspector-row-2">
+                      <label className="field">
+                        <span>{t("targetMaxKb")}</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="Auto"
+                          value={targetMaxKb}
+                          onChange={(e) => setTargetMaxKb(e.target.value)}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>{t("bgFillLabel")}</span>
+                        <input
+                          type="color"
+                          value={backgroundHex}
+                          onChange={(e) => setBackgroundHex(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="inspector-group">
+                    <span className="eyebrow">{t("upscaleFactor")}</span>
+                    <div className="inspector-row-2">
+                      <label className="field">
+                        <span>{t("upscaleFactor")}</span>
+                        <select
+                          value={scaleFactor}
+                          onChange={(e) => setScaleFactor(Number(e.target.value))}
+                        >
+                          <option value={0.5}>0.5x</option>
+                          <option value={1}>1x (Original)</option>
+                          <option value={1.5}>1.5x</option>
+                          <option value={2}>2x (HD)</option>
+                          <option value={3}>3x</option>
+                          <option value={4}>4x (4K)</option>
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>{t("rotate")}</span>
+                        <select
+                          value={rotate}
+                          onChange={(e) => setRotate(Number(e.target.value) as 0 | 90 | 180 | 270)}
+                        >
+                          <option value={0}>0°</option>
+                          <option value={90}>90°</option>
+                          <option value={180}>180°</option>
+                          <option value={270}>270°</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="inspector-row-2">
+                      <label className="field">
+                        <span>{t("maxWidth")}</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="Auto"
+                          value={maxWidth}
+                          onChange={(e) => setMaxWidth(e.target.value)}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>{t("maxHeight")}</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="Auto"
+                          value={maxHeight}
+                          onChange={(e) => setMaxHeight(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <SliderField
+                      label={t("svgScale")}
+                      valueLabel={`${svgScale}x`}
+                      value={svgScale}
+                      min={1}
+                      max={6}
+                      step={0.5}
+                      onChange={setSvgScale}
+                    />
+                  </div>
+
+                  <div className="inspector-group">
+                    <span className="eyebrow">{t("autoEnhanceHd")}</span>
+                    <SwitchRow
+                      checked={autoEnhance}
+                      onCheckedChange={setAutoEnhance}
+                      label={t("autoEnhanceHd")}
+                    />
+                    <SwitchRow
+                      checked={preserveAspect}
+                      onCheckedChange={setPreserveAspect}
+                      label={t("preserveAspect")}
+                    />
+                    <div className="inspector-row-2">
+                      <SwitchRow checked={flipH} onCheckedChange={setFlipH} label={t("flipH")} />
+                      <SwitchRow checked={flipV} onCheckedChange={setFlipV} label={t("flipV")} />
+                    </div>
+                    <SwitchRow
+                      checked={grayscale}
+                      onCheckedChange={setGrayscale}
+                      label={t("grayscale")}
+                    />
+                    <SliderField
+                      label={t("sharpenLabel")}
+                      valueLabel={`${sharpen}%`}
+                      value={sharpen}
+                      min={0}
+                      max={100}
+                      onChange={setSharpen}
+                    />
+                    <SliderField
+                      label={t("denoiseLabel")}
+                      valueLabel={`${denoise}%`}
+                      value={denoise}
+                      min={0}
+                      max={100}
+                      onChange={setDenoise}
+                    />
+                    <SliderField
+                      label={t("brightnessLabel")}
+                      valueLabel={`${brightness}`}
+                      value={brightness}
+                      min={-50}
+                      max={50}
+                      onChange={setBrightness}
+                    />
+                    <SliderField
+                      label={t("contrastLabel")}
+                      valueLabel={`${contrast}`}
+                      value={contrast}
+                      min={-50}
+                      max={50}
+                      onChange={setContrast}
+                    />
+                    <SliderField
+                      label={t("saturationLabel")}
+                      valueLabel={`${saturation}%`}
+                      value={saturation}
+                      min={-100}
+                      max={100}
+                      onChange={setSaturation}
+                    />
+                  </div>
+
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    className="full-width"
+                    disabled={busy || imageFiles.length === 0}
+                    onClick={() => void runImageBatch()}
+                  >
+                    {busy ? <LoaderCircle size={16} className="spin" /> : <ImageIcon size={16} />}
+                    {busy ? t("converting") : `${t("convertAll")} (${imageFiles.length})`}
+                  </Button>
+                </aside>
+              </div>
             </section>
           )}
 
@@ -1784,54 +1781,61 @@ export default function App() {
                 <p className="muted">{t("pdfHint")}</p>
               </header>
 
-              <div className="card controls-grid">
-                <label className="field">
-                  <span>{t("chooseFiles")}</span>
-                  <input
-                    type="file"
-                    accept={pdfMode === "images" ? "image/*" : "application/pdf,.pdf"}
-                    multiple={pdfMode === "merge" || pdfMode === "images"}
-                    onChange={(e) => {
-                      void readBrowserFiles(e.target.files).then(addPdfInputFiles);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {pdfMode === "toImages" && (
-                  <>
-                    <label className="field">
-                      <span>{t("pagesLabel")}</span>
-                      <input
-                        value={renderRange}
-                        onChange={(e) => setRenderRange(e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>{t("targetFormat")}</span>
-                      <select
-                        value={renderFormat}
-                        onChange={(e) => setRenderFormat(e.target.value as "png" | "jpeg" | "webp")}
-                      >
-                        <option value="png">PNG</option>
-                        <option value="jpeg">JPEG</option>
-                        <option value="webp">WEBP</option>
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>{t("dpiScale")}: {renderScale}x</span>
-                      <select
-                        value={renderScale}
-                        onChange={(e) => setRenderScale(Number(e.target.value))}
-                      >
-                        <option value={1}>1x (72 DPI)</option>
-                        <option value={1.5}>1.5x (108 DPI)</option>
-                        <option value={2}>2x (144 DPI)</option>
-                        <option value={3}>3x (216 DPI)</option>
-                      </select>
-                    </label>
-                  </>
-                )}
-              </div>
+              <FileDropzone
+                compact={pdfFiles.length > 0}
+                title={
+                  primaryPdf
+                    ? `${primaryPdf.file.name}${primaryPdf.info ? ` · ${t("pagesCount", { count: primaryPdf.info.pageCount })}` : ""}`
+                    : t("chooseFiles")
+                }
+                subtitle={pdfMode === "images" ? "PNG · JPG · WebP · SVG" : "PDF · 100% Local"}
+                buttonLabel={t("chooseFiles")}
+                accept={pdfMode === "images" ? "image/*" : "application/pdf,.pdf"}
+                multiple={pdfMode === "merge" || pdfMode === "images"}
+                badges={
+                  pdfFiles.length === 0
+                    ? ["Merge", "Sign & Redact", "AES-128", "PDF → Word"]
+                    : undefined
+                }
+                onFiles={(files) => {
+                  void readBrowserFiles(files).then(addPdfInputFiles);
+                }}
+              />
+
+              {pdfMode === "toImages" && (
+                <div className="card controls-grid">
+                  <label className="field">
+                    <span>{t("pagesLabel")}</span>
+                    <input
+                      value={renderRange}
+                      onChange={(e) => setRenderRange(e.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{t("targetFormat")}</span>
+                    <select
+                      value={renderFormat}
+                      onChange={(e) => setRenderFormat(e.target.value as "png" | "jpeg" | "webp")}
+                    >
+                      <option value="png">PNG</option>
+                      <option value="jpeg">JPEG</option>
+                      <option value="webp">WEBP</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{t("dpiScale")}: {renderScale}x</span>
+                    <select
+                      value={renderScale}
+                      onChange={(e) => setRenderScale(Number(e.target.value))}
+                    >
+                      <option value={1}>1x (72 DPI)</option>
+                      <option value={1.5}>1.5x (108 DPI)</option>
+                      <option value={2}>2x (144 DPI)</option>
+                      <option value={3}>3x (216 DPI)</option>
+                    </select>
+                  </label>
+                </div>
+              )}
 
               {(pdfMode === "merge" || pdfMode === "images") && (
                 <>
@@ -2309,84 +2313,85 @@ export default function App() {
               </header>
 
               {archiveMode === "create" ? (
-                <>
-                  <div className="card controls-grid">
-                    <label className="field">
-                      <span>{t("chooseFiles")}</span>
-                      <input
-                        type="file"
-                        multiple
-                        onChange={(e) => {
-                          void readBrowserFiles(e.target.files).then((loaded) =>
-                            setArchiveInputs((prev) => [...prev, ...loaded]),
-                          );
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>
-                        {t("compressionLevel")}: {compressionLevel}
-                      </span>
-                      <input
-                        type="range"
+                <div className="studio-split">
+                  <div className="studio-stage">
+                    <FileDropzone
+                      compact={archiveInputs.length > 0}
+                      title={
+                        archiveInputs.length > 0
+                          ? `${archiveInputs.length} files ready to archive`
+                          : t("chooseFiles")
+                      }
+                      subtitle="ZIP · Deflate 0–9 · Zip-Slip Safe"
+                      buttonLabel={t("chooseFiles")}
+                      multiple
+                      badges={archiveInputs.length === 0 ? ["ZIP", "Brotli .br", "100% Local"] : undefined}
+                      onFiles={(files) => {
+                        void readBrowserFiles(files).then((loaded) =>
+                          setArchiveInputs((prev) => [...prev, ...loaded]),
+                        );
+                      }}
+                    />
+                    {archiveInputs.length > 0 && (
+                      <ul className="file-list card">
+                        {archiveInputs.map((item) => (
+                          <li key={item.id}>
+                            <span>
+                              <strong>{item.name}</strong>
+                              <small className="muted">{formatBytes(item.bytes.length)}</small>
+                            </span>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() =>
+                                setArchiveInputs((prev) => prev.filter((x) => x.id !== item.id))
+                              }
+                            >
+                              <Trash2 size={14} />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <aside className="card studio-inspector">
+                    <div className="inspector-group">
+                      <span className="eyebrow">{t("compressionLevel")}</span>
+                      <SliderField
+                        label={t("compressionLevel")}
+                        valueLabel={`${compressionLevel} / 9`}
+                        value={compressionLevel}
                         min={0}
                         max={9}
-                        value={compressionLevel}
-                        onChange={(e) => setCompressionLevel(Number(e.target.value))}
+                        onChange={setCompressionLevel}
                       />
-                    </label>
-                  </div>
-                  {archiveInputs.length > 0 && (
-                    <ul className="file-list card">
-                      {archiveInputs.map((item) => (
-                        <li key={item.id}>
-                          <span>
-                            <strong>{item.name}</strong>
-                            <small className="muted">{formatBytes(item.bytes.length)}</small>
-                          </span>
-                          <button
-                            type="button"
-                            className="icon-button"
-                            onClick={() =>
-                              setArchiveInputs((prev) => prev.filter((x) => x.id !== item.id))
-                            }
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="action-bar">
-                    <button
-                      type="button"
-                      className="primary-button"
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      className="full-width"
                       disabled={busy || archiveInputs.length === 0}
                       onClick={() => void runCreateZip()}
                     >
                       <Archive size={16} />
                       {t("buildZip")}
-                    </button>
-                  </div>
-                </>
+                    </Button>
+                  </aside>
+                </div>
               ) : (
                 <>
-                  <div className="card controls-grid">
-                    <label className="field">
-                      <span>{t("chooseFiles")} (.zip)</span>
-                      <input
-                        type="file"
-                        accept=".zip,application/zip"
-                        onChange={(e) => {
-                          void readBrowserFiles(e.target.files).then((loaded) => {
-                            if (loaded[0]) void handleInspectZip(loaded[0]);
-                          });
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
-                  </div>
+                  <FileDropzone
+                    compact={Boolean(zipFile)}
+                    title={zipFile ? zipFile.name : `${t("chooseFiles")} (.zip)`}
+                    subtitle="Safe inspection with Zip-Slip path guard"
+                    buttonLabel={t("chooseFiles")}
+                    accept=".zip,application/zip"
+                    onFiles={(files) => {
+                      void readBrowserFiles(files).then((loaded) => {
+                        if (loaded[0]) void handleInspectZip(loaded[0]);
+                      });
+                    }}
+                  />
                   {zipEntries.length > 0 && (
                     <ul className="file-list card">
                       {zipEntries.map((entry) => (
@@ -2405,15 +2410,10 @@ export default function App() {
                   )}
                   {zipFile && (
                     <div className="action-bar">
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={busy}
-                        onClick={() => void runExtractZip()}
-                      >
+                      <Button variant="primary" disabled={busy} onClick={() => void runExtractZip()}>
                         <Download size={16} />
                         {t("extractAll")}
-                      </button>
+                      </Button>
                     </div>
                   )}
                   {extractedFiles.length > 0 && (
@@ -2424,9 +2424,9 @@ export default function App() {
                             <strong>{file.name}</strong>
                             <small className="muted">{formatBytes(file.bytes.length)}</small>
                           </span>
-                          <button
-                            type="button"
-                            className="action-button"
+                          <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() =>
                               downloadBytes(
                                 file.bytes,
@@ -2437,7 +2437,7 @@ export default function App() {
                           >
                             <Download size={14} />
                             {t("download")}
-                          </button>
+                          </Button>
                         </li>
                       ))}
                     </ul>
@@ -2459,61 +2459,71 @@ export default function App() {
               ) : (
                 <>
                   {dataMode === "structured" && (
-                <div className="card controls-grid">
-                  <label className="field">
-                    <span>{t("fromFormat")}</span>
-                    <select
-                      value={fromFormat}
-                      onChange={(e) => setFromFormat(e.target.value as DataFormat)}
-                    >
-                      {dataFormats.map((fmt) => (
-                        <option key={fmt} value={fmt}>
-                          {fmt.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>{t("toFormat")}</span>
-                    <select
-                      value={toFormat}
-                      onChange={(e) => setToFormat(e.target.value as DataFormat)}
-                    >
-                      {dataFormats.map((fmt) => (
-                        <option key={fmt} value={fmt}>
-                          {fmt.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="checkbox-field">
-                    <input
-                      type="checkbox"
+                <div className="card toolbar-card">
+                  <div className="toolbar-fields">
+                    <label className="field field-inline">
+                      <span>{t("fromFormat")}</span>
+                      <select
+                        value={fromFormat}
+                        onChange={(e) => setFromFormat(e.target.value as DataFormat)}
+                      >
+                        {dataFormats.map((fmt) => (
+                          <option key={fmt} value={fmt}>
+                            {fmt.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field field-inline">
+                      <span>{t("toFormat")}</span>
+                      <select
+                        value={toFormat}
+                        onChange={(e) => setToFormat(e.target.value as DataFormat)}
+                      >
+                        {dataFormats.map((fmt) => (
+                          <option key={fmt} value={fmt}>
+                            {fmt.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <SwitchRow
                       checked={pretty}
-                      onChange={(e) => setPretty(e.target.checked)}
+                      onCheckedChange={setPretty}
+                      label={t("prettyPrint")}
                     />
-                    <span>{t("prettyPrint")}</span>
-                  </label>
+                  </div>
+                  <Button
+                    variant="primary"
+                    disabled={busy || !dataInput.trim()}
+                    onClick={() => void runDataConvert()}
+                  >
+                    <FileCode2 size={15} />
+                    {t("convert")}
+                  </Button>
                 </div>
               )}
 
               <div className="split-editors">
-                <label className="field card editor-card">
-                  <span>{t("inputLabel")}</span>
+                <div className="code-pane">
+                  <div className="code-pane-header">
+                    <span>{t("inputLabel")}</span>
+                    <small className="muted">{dataInput.length} chars</small>
+                  </div>
                   <textarea
-                    rows={10}
+                    rows={12}
                     spellCheck={false}
                     value={dataInput}
                     onChange={(e) => setDataInput(e.target.value)}
                   />
-                </label>
-                <label className="field card editor-card">
-                  <span className="output-header">
+                </div>
+                <div className="code-pane">
+                  <div className="code-pane-header">
                     <span>{t("outputLabel")}</span>
                     {dataOutput && (
-                      <button
-                        type="button"
-                        className="action-button"
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         onClick={() => {
                           void navigator.clipboard.writeText(dataOutput).then(() => {
                             setCopied(true);
@@ -2523,46 +2533,41 @@ export default function App() {
                       >
                         {copied ? <Check size={13} /> : <Copy size={13} />}
                         {t(copied ? "copied" : "copy")}
-                      </button>
+                      </Button>
                     )}
-                  </span>
-                  <textarea rows={10} readOnly spellCheck={false} value={dataOutput} />
-                </label>
+                  </div>
+                  <textarea rows={12} readOnly spellCheck={false} value={dataOutput} />
+                </div>
               </div>
 
-              <div className="action-bar">
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={busy || !dataInput.trim()}
-                  onClick={() => void runDataConvert()}
-                >
-                  <FileCode2 size={16} />
-                  {t("convert")}
-                </button>
-                {dataMode === "markdown" && (
-                  <>
-                    <button
-                      type="button"
-                      className="action-button"
-                      disabled={busy || !dataInput.trim()}
-                      onClick={() => void exportMarkdownDoc("pdf")}
-                    >
-                      <FileText size={15} />
-                      {t("exportPdf")}
-                    </button>
-                    <button
-                      type="button"
-                      className="action-button"
-                      disabled={busy || !dataInput.trim()}
-                      onClick={() => void exportMarkdownDoc("docx")}
-                    >
-                      <Download size={15} />
-                      {t("exportDocx")}
-                    </button>
-                  </>
-                )}
-              </div>
+              {dataMode === "markdown" && (
+                <div className="action-bar">
+                  <Button
+                    variant="primary"
+                    disabled={busy || !dataInput.trim()}
+                    onClick={() => void runDataConvert()}
+                  >
+                    <FileCode2 size={15} />
+                    {t("convert")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy || !dataInput.trim()}
+                    onClick={() => void exportMarkdownDoc("pdf")}
+                  >
+                    <FileText size={15} />
+                    {t("exportPdf")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy || !dataInput.trim()}
+                    onClick={() => void exportMarkdownDoc("docx")}
+                  >
+                    <Download size={15} />
+                    {t("exportDocx")}
+                  </Button>
+                </div>
+              )}
                 </>
               )}
             </section>

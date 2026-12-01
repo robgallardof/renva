@@ -31,7 +31,7 @@ test("data conversion, markdown exports, theme/language toggle, and mobile 360px
   await expect(page.locator("textarea").nth(1)).toHaveValue(/local: true/);
 
   // Markdown -> HTML and DOCX export
-  await page.getByRole("button", { name: /Markdown → HTML/i }).click();
+  await page.getByRole("tab", { name: /Markdown → HTML/i }).click();
   await page.locator("textarea").first().fill("# Renva Report\n\nLocal processing without uploads.");
   await page.getByRole("button", { name: "Convertir", exact: true }).click();
   await expect(page.locator("textarea").nth(1)).toHaveValue(/<h1>Renva Report<\/h1>/);
@@ -118,7 +118,7 @@ test("PDF toolkit: organize thumbnails, visual editor annotations, PDF to images
 
   // First generate a real PDF locally using Markdown -> PDF
   await page.getByRole("button", { name: "Datos y Docs", exact: true }).first().click();
-  await page.getByRole("button", { name: /Markdown → HTML/i }).click();
+  await page.getByRole("tab", { name: /Markdown → HTML/i }).click();
   await page.locator("textarea").first().fill("# Renva PDF Test\n\nSecond paragraph for extraction.");
   const pdfDownloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar PDF", exact: true }).click();
@@ -130,7 +130,7 @@ test("PDF toolkit: organize thumbnails, visual editor annotations, PDF to images
 
   // Open PDF tab -> Organize and load the PDF (verifies local pdfjs-dist worker!)
   await page.getByRole("button", { name: "PDF", exact: true }).first().click();
-  await page.getByRole("button", { name: "Organizar", exact: true }).click();
+  await page.getByRole("tab", { name: "Organizar", exact: true }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: "renva-sample.pdf",
     mimeType: "application/pdf",
@@ -139,7 +139,7 @@ test("PDF toolkit: organize thumbnails, visual editor annotations, PDF to images
   await expect(page.locator(".pdf-thumb")).toHaveCount(1, { timeout: 15_000 });
 
   // Switch to Visual Editor -> draw & add text & watermark -> export annotated PDF
-  await page.getByRole("button", { name: "Editor visual", exact: true }).click();
+  await page.getByRole("tab", { name: "Editor visual", exact: true }).click();
   const overlay = page.locator(".pdf-overlay");
   await expect(overlay).toBeVisible();
 
@@ -156,12 +156,12 @@ test("PDF toolkit: organize thumbnails, visual editor annotations, PDF to images
   expect(editedDownload.suggestedFilename()).toBe("renva-sample.annotated.pdf");
 
   // Switch to PDF -> Images and render page 1 to PNG
-  await page.getByRole("button", { name: "PDF → Imágenes", exact: true }).click();
+  await page.getByRole("tab", { name: "PDF → Imágenes", exact: true }).click();
   await page.getByRole("button", { name: "Convertir PDF a imágenes", exact: true }).click();
   await expect(page.getByText("page-1.png")).toBeVisible({ timeout: 15_000 });
 
   // Switch to Compress & Word -> split all pages (ZIP), repair PDF, extract text and export .docx
-  await page.getByRole("button", { name: "Comprimir y Word", exact: true }).click();
+  await page.getByRole("tab", { name: "Comprimir y Word", exact: true }).click();
   const splitZipPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /Dividir cada página/i }).click();
   expect((await splitZipPromise).suggestedFilename()).toBe("renva-sample.split-pages.zip");
@@ -292,7 +292,7 @@ test("encoders studio: Base64, URL, Unicode escape & inspector, offline JWT, and
 
   await page.goto("/");
   await page.getByRole("button", { name: "Datos y Docs", exact: true }).first().click();
-  await page.getByRole("button", { name: /Codificadores/i }).click();
+  await page.getByRole("tab", { name: /Codificadores/i }).click();
 
   // Base64 encode & decode
   await page.locator("textarea").first().fill("Hola Renva 🚀");
@@ -306,13 +306,13 @@ test("encoders studio: Base64, URL, Unicode escape & inspector, offline JWT, and
   await expect(page.locator("textarea").nth(1)).toHaveValue("🚀 café");
 
   // Unicode code point inspector
-  await page.getByRole("button", { name: /Inspector Unicode/i }).click();
+  await page.getByRole("tab", { name: /Inspector Unicode/i }).click();
   await page.locator("textarea").first().fill("🚀");
   await page.getByRole("button", { name: /Inspeccionar Unicode/i }).click();
   await expect(page.locator(".meta-table")).toContainText("U+1F680");
 
   // Offline JWT decoder
-  await page.getByRole("button", { name: /Decodificador JWT/i }).click();
+  await page.getByRole("tab", { name: /Decodificador JWT/i }).click();
   await page
     .locator("textarea")
     .first()
@@ -322,7 +322,7 @@ test("encoders studio: Base64, URL, Unicode escape & inspector, offline JWT, and
   await expect(page.locator("textarea").nth(2)).toHaveValue(/"app": "renva"/);
 
   // Multi-hash (CRC32 + MD5 + SHA-256 + SHA-512)
-  await page.getByRole("button", { name: /Multi-Hash/i }).click();
+  await page.getByRole("tab", { name: /Multi-Hash/i }).click();
   await page.locator("textarea").first().fill("renva");
   await page.getByRole("button", { name: /Calcular hashes/i }).click();
   await expect(page.locator(".hash-grid")).toContainText("SHA-512");

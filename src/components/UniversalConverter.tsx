@@ -4,16 +4,22 @@ import {
   AlertTriangle,
   Archive,
   ArrowRight,
+  Braces,
   CheckCircle2,
   Download,
+  FileText,
+  Film,
+  Image as ImageIcon,
   LoaderCircle,
   RefreshCw,
+  Table2,
   Trash2,
-  Upload,
+  UploadCloud,
 } from "lucide-react";
 import { engine } from "../engine";
 import type { DetectedFile, ToolAction, UniversalConvertOutput } from "../engine/types";
 import { downloadBytes, formatBytes, replaceExtension } from "../lib/format";
+import { SliderField } from "./ui/Slider";
 
 export type UniversalLoadedFile = {
   id: string;
@@ -39,31 +45,37 @@ type Props = {
 const FORMAT_GROUPS = [
   {
     key: "catImages",
+    icon: ImageIcon,
     inputs: "PNG, JPG, WebP, SVG, GIF, BMP, ICO, TIFF, TGA, QOI, PNM/PPM, DDS, HDR",
     outputsKey: "catImagesOut",
   },
   {
     key: "catDocs",
+    icon: FileText,
     inputs: "PDF, DOCX, PPTX, ODT, EPUB, RTF, Markdown (.md), HTML, TXT",
     outputsKey: "catDocsOut",
   },
   {
     key: "catSheets",
+    icon: Table2,
     inputs: "XLSX, ODS",
     outputsKey: "catSheetsOut",
   },
   {
     key: "catData",
+    icon: Braces,
     inputs: "JSON, YAML, TOML, XML, CSV, TSV, INI, .ENV, NDJSON (.jsonl)",
     outputsKey: "catDataOut",
   },
   {
     key: "catArchives",
+    icon: Archive,
     inputs: "ZIP, TAR, TAR.GZ (.tgz), GZ, Brotli (.br / .tar.br)",
     outputsKey: "catArchivesOut",
   },
   {
     key: "catMedia",
+    icon: Film,
     inputs: "MP3, WAV, OGG, FLAC, M4A, MP4, WebM, MOV",
     outputsKey: "catMediaOut",
   },
@@ -185,25 +197,36 @@ export default function UniversalConverter({ onOpenStudio, onError }: Props) {
           e.preventDefault();
           void ingestFiles(e.dataTransfer.files);
         }}
+        onClick={() => inputRef.current?.click()}
       >
-        <div className="dropzone-icon">
-          <Upload size={26} />
+        <div className="ui-dropzone-icon">
+          <UploadCloud size={26} />
         </div>
         <h1>{t("dropTitle")}</h1>
         <p className="muted">{t("dropHint")}</p>
+        <div className="ui-dropzone-badges">
+          <span className="ui-pill-tag">40+ Formats</span>
+          <span className="ui-pill-tag">Magic-Byte Check</span>
+          <span className="ui-pill-tag">SHA-256</span>
+          <span className="ui-pill-tag">100% Local</span>
+        </div>
         <button
           type="button"
-          className="primary-button"
-          onClick={() => inputRef.current?.click()}
+          className="ui-btn ui-btn-primary ui-btn-md"
+          onClick={(e) => {
+            e.stopPropagation();
+            inputRef.current?.click();
+          }}
         >
-          <Upload size={16} />
+          <UploadCloud size={15} />
           {t("chooseFiles")}
         </button>
         <input
           ref={inputRef}
+          className="sr-only"
           type="file"
           multiple
-          hidden
+          onClick={(e) => e.stopPropagation()}
           onChange={(e) => {
             void ingestFiles(e.target.files);
             e.target.value = "";
@@ -214,18 +237,14 @@ export default function UniversalConverter({ onOpenStudio, onError }: Props) {
       {items.length > 0 && (
         <div className="universal-queue">
           <div className="card universal-toolbar">
-            <label className="field">
-              <span>
-                {t("quality")}: {quality}%
-              </span>
-              <input
-                type="range"
-                min={20}
-                max={100}
-                value={quality}
-                onChange={(e) => setQuality(Number(e.target.value))}
-              />
-            </label>
+            <SliderField
+              label={t("quality")}
+              valueLabel={`${quality}%`}
+              value={quality}
+              min={20}
+              max={100}
+              onChange={setQuality}
+            />
             <div className="action-bar">
               <button
                 type="button"
@@ -387,13 +406,21 @@ export default function UniversalConverter({ onOpenStudio, onError }: Props) {
       <div className="card format-catalog">
         <span className="eyebrow">{t("supportedFormatsTitle")}</span>
         <div className="catalog-grid">
-          {FORMAT_GROUPS.map((group) => (
-            <div key={group.key} className="catalog-item">
-              <strong>{t(group.key)}</strong>
-              <small className="muted">{group.inputs}</small>
-              <small className="catalog-arrow">→ {t(group.outputsKey)}</small>
-            </div>
-          ))}
+          {FORMAT_GROUPS.map((group) => {
+            const Icon = group.icon;
+            return (
+              <div key={group.key} className="catalog-item">
+                <div className="catalog-item-head">
+                  <span className="catalog-icon">
+                    <Icon size={15} />
+                  </span>
+                  <strong>{t(group.key)}</strong>
+                </div>
+                <small className="muted">{group.inputs}</small>
+                <small className="catalog-arrow">→ {t(group.outputsKey)}</small>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

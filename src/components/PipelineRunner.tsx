@@ -4,6 +4,10 @@ import { Download, LoaderCircle, Play, Plus, Trash2, Workflow } from "lucide-rea
 import { engine } from "../engine";
 import type { ImageFormatTarget } from "../engine/types";
 import { downloadBytes, formatBytes, replaceExtension } from "../lib/format";
+import { Button } from "./ui/Button";
+import { FileDropzone } from "./ui/FileDropzone";
+import { SliderField } from "./ui/Slider";
+import { SwitchRow } from "./ui/Switch";
 
 export type PipelinePreset = {
   id: string;
@@ -145,168 +149,192 @@ export default function PipelineRunner({ onError }: Props) {
         <p className="muted">{t("pipelinesHint")}</p>
       </header>
 
-      <div className="card controls-grid">
-        <label className="field">
-          <span>{t("pipelineType")}</span>
-          <select
-            value={kind}
-            onChange={(e) => setKind(e.target.value as PipelinePreset["kind"])}
-          >
-            <option value="image-zip">{t("pipelineImageZip")}</option>
-            <option value="images-to-watermarked-pdf">{t("pipelineImagesPdf")}</option>
-          </select>
-        </label>
-        {kind === "image-zip" ? (
-          <>
-            <label className="field">
-              <span>{t("targetFormat")}</span>
-              <select
-                value={targetFormat}
-                onChange={(e) => setTargetFormat(e.target.value as ImageFormatTarget)}
-              >
-                <option value="webp">WEBP</option>
-                <option value="jpeg">JPEG</option>
-                <option value="png">PNG</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>{t("maxWidth")}</span>
-              <input
-                type="number"
-                min={0}
-                value={maxWidth}
-                onChange={(e) => setMaxWidth(Number(e.target.value))}
-              />
-            </label>
-            <label className="checkbox-field">
-              <input
-                type="checkbox"
-                checked={grayscale}
-                onChange={(e) => setGrayscale(e.target.checked)}
-              />
-              <span>{t("grayscale")}</span>
-            </label>
-          </>
-        ) : (
-          <>
-            <label className="field">
-              <span>{t("watermarkLabel")}</span>
-              <input
-                value={watermark}
-                placeholder={t("watermarkPlaceholder")}
-                onChange={(e) => setWatermark(e.target.value)}
-              />
-            </label>
-            <label className="checkbox-field">
-              <input
-                type="checkbox"
-                checked={addPageNumbers}
-                onChange={(e) => setAddPageNumbers(e.target.checked)}
-              />
-              <span>{t("pageNumbersLabel")}</span>
-            </label>
-          </>
-        )}
-        <label className="field">
-          <span>
-            {t("quality")}: {quality}%
-          </span>
-          <input
-            type="range"
-            min={20}
-            max={95}
-            value={quality}
-            onChange={(e) => setQuality(Number(e.target.value))}
-          />
-        </label>
-        <label className="field">
-          <span>{t("chooseFiles")}</span>
-          <input
-            type="file"
-            accept="image/*"
+      <div className="studio-split">
+        <div className="studio-stage">
+          <FileDropzone
+            compact={files.length > 0}
+            title={
+              files.length > 0
+                ? `${files.length} files queued`
+                : t("chooseFiles")
+            }
+            subtitle="PNG · JPG · WebP · SVG · TIFF"
+            buttonLabel={t("chooseFiles")}
+            accept="image/*,.svg"
             multiple
-            onChange={(e) => {
-              const list = e.target.files;
-              if (!list) return;
+            badges={files.length === 0 ? ["Batch ZIP", "Watermarked PDF", "100% Local"] : undefined}
+            onFiles={(list) => {
               void Promise.all(
                 Array.from(list).map(async (f) => ({
                   name: f.name,
                   bytes: new Uint8Array(await f.arrayBuffer()),
                 })),
               ).then((loaded) => setFiles((prev) => [...prev, ...loaded]));
-              e.target.value = "";
             }}
           />
-        </label>
-      </div>
 
-      <div className="action-bar">
-        <button
-          type="button"
-          className="primary-button"
-          disabled={running || files.length === 0}
-          onClick={() => void runPipeline()}
-        >
-          {running ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}
-          {t("runPipeline")} ({files.length})
-        </button>
-        <input
-          className="preset-name-input"
-          placeholder={t("presetNamePlaceholder")}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button type="button" className="action-button" onClick={savePreset}>
-          <Plus size={15} />
-          {t("savePreset")}
-        </button>
-      </div>
-
-      {summary && (
-        <div role="status" className="card ok-banner">
-          <Download size={15} />
-          <span>{summary}</span>
-        </div>
-      )}
-
-      {presets.length > 0 && (
-        <div className="card">
-          <span className="eyebrow">{t("savedPresets")}</span>
-          <ul className="file-list">
-            {presets.map((preset) => (
-              <li key={preset.id}>
-                <span>
-                  <strong>
-                    <Workflow size={14} /> {preset.name}
-                  </strong>
-                  <small className="muted">
-                    {preset.kind === "image-zip"
-                      ? `${preset.targetFormat.toUpperCase()} · ${preset.quality}% · max ${preset.maxWidth}px → ZIP`
-                      : `Images → PDF · ${preset.quality}%${preset.watermark ? ` · "${preset.watermark}"` : ""}`}
-                  </small>
-                </span>
-                <div className="action-bar">
-                  <button
-                    type="button"
-                    className="action-button"
-                    onClick={() => applyPreset(preset)}
-                  >
-                    {t("loadPreset")}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
+          {files.length > 0 && (
+            <ul className="file-list card">
+              {files.map((item, idx) => (
+                <li key={`${item.name}-${idx}`}>
+                  <span>
+                    <strong>{item.name}</strong>
+                    <small className="muted">{formatBytes(item.bytes.length)}</small>
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
                     aria-label={t("clear")}
-                    onClick={() => persist(presets.filter((p) => p.id !== preset.id))}
+                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
                   >
                     <Trash2 size={14} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {summary && (
+            <div role="status" className="card ok-banner">
+              <Download size={15} />
+              <span>{summary}</span>
+            </div>
+          )}
+
+          {presets.length > 0 && (
+            <div className="card">
+              <span className="eyebrow">{t("savedPresets")}</span>
+              <ul className="file-list">
+                {presets.map((preset) => (
+                  <li key={preset.id}>
+                    <span>
+                      <strong>
+                        <Workflow size={14} /> {preset.name}
+                      </strong>
+                      <small className="muted">
+                        {preset.kind === "image-zip"
+                          ? `${preset.targetFormat.toUpperCase()} · ${preset.quality}% · max ${preset.maxWidth}px → ZIP`
+                          : `Images → PDF · ${preset.quality}%${preset.watermark ? ` · "${preset.watermark}"` : ""}`}
+                      </small>
+                    </span>
+                    <div className="action-bar">
+                      <Button size="sm" variant="outline" onClick={() => applyPreset(preset)}>
+                        {t("loadPreset")}
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t("clear")}
+                        onClick={() => persist(presets.filter((p) => p.id !== preset.id))}
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
-      )}
+
+        <aside className="card studio-inspector">
+          <div className="inspector-group">
+            <span className="eyebrow">{t("pipelineType")}</span>
+            <label className="field">
+              <select
+                value={kind}
+                onChange={(e) => setKind(e.target.value as PipelinePreset["kind"])}
+              >
+                <option value="image-zip">{t("pipelineImageZip")}</option>
+                <option value="images-to-watermarked-pdf">{t("pipelineImagesPdf")}</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="inspector-group">
+            {kind === "image-zip" ? (
+              <>
+                <div className="inspector-row-2">
+                  <label className="field">
+                    <span>{t("targetFormat")}</span>
+                    <select
+                      value={targetFormat}
+                      onChange={(e) => setTargetFormat(e.target.value as ImageFormatTarget)}
+                    >
+                      <option value="webp">WEBP</option>
+                      <option value="jpeg">JPEG</option>
+                      <option value="png">PNG</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{t("maxWidth")}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={maxWidth}
+                      onChange={(e) => setMaxWidth(Number(e.target.value))}
+                    />
+                  </label>
+                </div>
+                <SwitchRow
+                  checked={grayscale}
+                  onCheckedChange={setGrayscale}
+                  label={t("grayscale")}
+                />
+              </>
+            ) : (
+              <>
+                <label className="field">
+                  <span>{t("watermarkLabel")}</span>
+                  <input
+                    value={watermark}
+                    placeholder={t("watermarkPlaceholder")}
+                    onChange={(e) => setWatermark(e.target.value)}
+                  />
+                </label>
+                <SwitchRow
+                  checked={addPageNumbers}
+                  onCheckedChange={setAddPageNumbers}
+                  label={t("pageNumbersLabel")}
+                />
+              </>
+            )}
+
+            <SliderField
+              label={t("quality")}
+              valueLabel={`${quality}%`}
+              value={quality}
+              min={20}
+              max={95}
+              onChange={setQuality}
+            />
+          </div>
+
+          <div className="inspector-group">
+            <div className="preset-save-row">
+              <input
+                placeholder={t("presetNamePlaceholder")}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Button size="sm" variant="outline" onClick={savePreset}>
+                <Plus size={14} />
+                {t("savePreset")}
+              </Button>
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              className="full-width"
+              disabled={running || files.length === 0}
+              onClick={() => void runPipeline()}
+            >
+              {running ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}
+              {t("runPipeline")} ({files.length})
+            </Button>
+          </div>
+        </aside>
+      </div>
     </section>
   );
 }

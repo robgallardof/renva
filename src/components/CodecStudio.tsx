@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   Download,
+  FileUp,
   Hash,
   KeyRound,
   Languages,
@@ -19,6 +20,9 @@ import type {
   UnicodeCharInfo,
 } from "../engine/types";
 import { downloadBytes, formatBytes } from "../lib/format";
+import { Button } from "./ui/Button";
+import { FileDropzone } from "./ui/FileDropzone";
+import { Tabs, TabsList, TabsTrigger } from "./ui/Tabs";
 
 type CodecSubMode = "codecs" | "unicode" | "jwt" | "hashes";
 
@@ -48,14 +52,9 @@ export default function CodecStudio({ onError }: Props) {
   const [output, setOutput] = useState("");
   const [copiedKey, setCopiedKey] = useState("");
 
-  // Unicode inspector
   const [unicodeRows, setUnicodeRows] = useState<UnicodeCharInfo[]>([]);
-
-  // JWT decoder
   const [jwtInput, setJwtInput] = useState("");
   const [jwtResult, setJwtResult] = useState<JwtDecoded | null>(null);
-
-  // Multi-hash
   const [hashText, setHashText] = useState("");
   const [hashFileLabel, setHashFileLabel] = useState("");
   const [hashes, setHashes] = useState<MultiHashOutput | null>(null);
@@ -118,34 +117,37 @@ export default function CodecStudio({ onError }: Props) {
 
   return (
     <div className="tools-stack">
-      <div className="segmented">
-        {(
-          [
-            ["codecs", Binary, "codecTabAll"],
-            ["unicode", Languages, "codecTabUnicode"],
-            ["jwt", KeyRound, "codecTabJwt"],
-            ["hashes", Hash, "codecTabHashes"],
-          ] as const
-        ).map(([id, Icon, labelKey]) => (
-          <button
-            key={id}
-            type="button"
-            className={subMode === id ? "active" : ""}
-            onClick={() => {
-              setSubMode(id);
-              onError("");
-            }}
-          >
-            <Icon size={14} />
-            <span>{t(labelKey)}</span>
-          </button>
-        ))}
-      </div>
+      <Tabs
+        value={subMode}
+        onValueChange={(val) => {
+          setSubMode(val as CodecSubMode);
+          onError("");
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="codecs">
+            <Binary size={14} />
+            <span>{t("codecTabAll")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="unicode">
+            <Languages size={14} />
+            <span>{t("codecTabUnicode")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="jwt">
+            <KeyRound size={14} />
+            <span>{t("codecTabJwt")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="hashes">
+            <Hash size={14} />
+            <span>{t("codecTabHashes")}</span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {subMode === "codecs" && (
         <>
-          <div className="card controls-grid">
-            <label className="field">
+          <div className="card toolbar-card">
+            <label className="field field-inline">
               <span>{t("codecTypeLabel")}</span>
               <select value={codec} onChange={(e) => setCodec(e.target.value as CodecKind)}>
                 {CODEC_OPTIONS.map((opt) => (
@@ -155,103 +157,91 @@ export default function CodecStudio({ onError }: Props) {
                 ))}
               </select>
             </label>
+            <div className="action-bar">
+              <Button variant="primary" disabled={!input} onClick={() => void runCodec("encode")}>
+                {t("encodeBtn")}
+              </Button>
+              <Button variant="secondary" disabled={!input} onClick={() => void runCodec("decode")}>
+                {t("decodeBtn")}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!output}
+                onClick={() => {
+                  setInput(output);
+                  setOutput("");
+                }}
+              >
+                <ArrowLeftRight size={14} />
+                {t("swapBtn")}
+              </Button>
+              {(codec === "base64" || codec === "base64-url") && (
+                <Button
+                  variant="outline"
+                  disabled={!input.trim()}
+                  onClick={() => void runDownloadBase64File()}
+                >
+                  <Download size={14} />
+                  {t("decodeBase64File")}
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="split-editors">
-            <label className="field card editor-card">
-              <span>{t("inputLabel")}</span>
+            <div className="code-pane">
+              <div className="code-pane-header">
+                <span>{t("inputLabel")}</span>
+                <small className="muted">{input.length} chars</small>
+              </div>
               <textarea
-                rows={8}
+                rows={10}
                 spellCheck={false}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
               />
-            </label>
-            <label className="field card editor-card">
-              <span className="output-header">
+            </div>
+            <div className="code-pane">
+              <div className="code-pane-header">
                 <span>{t("outputLabel")}</span>
                 {output && (
-                  <button
-                    type="button"
-                    className="action-button"
+                  <Button
+                    size="sm"
+                    variant="ghost"
                     onClick={() => copyValue("codec-out", output)}
                   >
                     {copiedKey === "codec-out" ? <Check size={13} /> : <Copy size={13} />}
                     {t(copiedKey === "codec-out" ? "copied" : "copy")}
-                  </button>
+                  </Button>
                 )}
-              </span>
-              <textarea rows={8} readOnly spellCheck={false} value={output} />
-            </label>
-          </div>
-
-          <div className="action-bar">
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!input}
-              onClick={() => void runCodec("encode")}
-            >
-              {t("encodeBtn")}
-            </button>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!input}
-              onClick={() => void runCodec("decode")}
-            >
-              {t("decodeBtn")}
-            </button>
-            <button
-              type="button"
-              className="action-button"
-              disabled={!output}
-              onClick={() => {
-                setInput(output);
-                setOutput("");
-              }}
-            >
-              <ArrowLeftRight size={14} />
-              {t("swapBtn")}
-            </button>
-            {(codec === "base64" || codec === "base64-url") && (
-              <button
-                type="button"
-                className="action-button"
-                disabled={!input.trim()}
-                onClick={() => void runDownloadBase64File()}
-              >
-                <Download size={14} />
-                {t("decodeBase64File")}
-              </button>
-            )}
+              </div>
+              <textarea rows={10} readOnly spellCheck={false} value={output} />
+            </div>
           </div>
         </>
       )}
 
       {subMode === "unicode" && (
         <div className="tools-stack">
-          <div className="card">
-            <label className="field">
+          <div className="code-pane">
+            <div className="code-pane-header">
               <span>{t("unicodeInspectHint")}</span>
-              <textarea
-                rows={3}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Hola café 🚀 日本語"
-              />
-            </label>
-            <div className="action-bar" style={{ marginTop: "0.7rem" }}>
-              <button
-                type="button"
-                className="primary-button"
+              <Button
+                size="sm"
+                variant="primary"
                 disabled={!input}
                 onClick={() => void runUnicodeInspect()}
               >
-                <Languages size={15} />
+                <Languages size={14} />
                 {t("inspectUnicodeBtn")}
-              </button>
+              </Button>
             </div>
+            <textarea
+              rows={3}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Hola café 🚀 日本語"
+            />
           </div>
 
           {unicodeRows.length > 0 && (
@@ -295,28 +285,26 @@ export default function CodecStudio({ onError }: Props) {
 
       {subMode === "jwt" && (
         <div className="tools-stack">
-          <div className="card">
-            <label className="field">
+          <div className="code-pane">
+            <div className="code-pane-header">
               <span>{t("jwtInputLabel")}</span>
-              <textarea
-                rows={4}
-                spellCheck={false}
-                placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                value={jwtInput}
-                onChange={(e) => setJwtInput(e.target.value)}
-              />
-            </label>
-            <div className="action-bar" style={{ marginTop: "0.7rem" }}>
-              <button
-                type="button"
-                className="primary-button"
+              <Button
+                size="sm"
+                variant="primary"
                 disabled={!jwtInput.trim()}
                 onClick={() => void runJwtDecode()}
               >
-                <KeyRound size={15} />
+                <KeyRound size={14} />
                 {t("decodeJwtBtn")}
-              </button>
+              </Button>
             </div>
+            <textarea
+              rows={4}
+              spellCheck={false}
+              placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+              value={jwtInput}
+              onChange={(e) => setJwtInput(e.target.value)}
+            />
           </div>
 
           {jwtResult && (
@@ -328,14 +316,18 @@ export default function CodecStudio({ onError }: Props) {
                 </p>
               ))}
               <div className="split-editors">
-                <label className="field card editor-card">
-                  <span>Header</span>
+                <div className="code-pane">
+                  <div className="code-pane-header">
+                    <span>Header</span>
+                  </div>
                   <textarea rows={7} readOnly value={jwtResult.headerJson} />
-                </label>
-                <label className="field card editor-card">
-                  <span>Payload</span>
+                </div>
+                <div className="code-pane">
+                  <div className="code-pane-header">
+                    <span>Payload</span>
+                  </div>
                   <textarea rows={7} readOnly value={jwtResult.payloadJson} />
-                </label>
+                </div>
               </div>
             </div>
           )}
@@ -344,40 +336,40 @@ export default function CodecStudio({ onError }: Props) {
 
       {subMode === "hashes" && (
         <div className="tools-stack">
-          <div className="card controls-grid">
-            <label className="field">
-              <span>{t("hashTextLabel")}</span>
+          <div className="bento-grid-2">
+            <div className="code-pane">
+              <div className="code-pane-header">
+                <span>{t("hashTextLabel")}</span>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!hashText}
+                  onClick={() => void runHashBytes(new TextEncoder().encode(hashText), "text")}
+                >
+                  <Hash size={14} />
+                  {t("computeHashesBtn")}
+                </Button>
+              </div>
               <textarea
-                rows={3}
+                rows={4}
                 value={hashText}
                 onChange={(e) => setHashText(e.target.value)}
               />
-            </label>
-            <label className="field">
-              <span>{t("hashFileLabel")}</span>
-              <input
-                type="file"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  void file
-                    .arrayBuffer()
-                    .then((buf) => runHashBytes(new Uint8Array(buf), file.name));
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </div>
-          <div className="action-bar">
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!hashText}
-              onClick={() => void runHashBytes(new TextEncoder().encode(hashText), "text")}
-            >
-              <Hash size={15} />
-              {t("computeHashesBtn")}
-            </button>
+            </div>
+
+            <FileDropzone
+              title={t("hashFileLabel")}
+              subtitle="CRC32 · MD5 · SHA-256 · SHA-384 · SHA-512"
+              buttonLabel={t("chooseFiles")}
+              icon={<FileUp size={22} />}
+              onFiles={(list) => {
+                const file = list[0];
+                if (!file) return;
+                void file
+                  .arrayBuffer()
+                  .then((buf) => runHashBytes(new Uint8Array(buf), file.name));
+              }}
+            />
           </div>
 
           {hashes && (
@@ -400,13 +392,14 @@ export default function CodecStudio({ onError }: Props) {
                   <div className="hash-item" key={algo}>
                     <strong>{algo}</strong>
                     <code>{val}</code>
-                    <button
-                      type="button"
-                      className="action-button"
+                    <Button
+                      size="icon"
+                      variant="ghost"
                       onClick={() => copyValue(algo, val)}
+                      aria-label={t("copy")}
                     >
-                      {copiedKey === algo ? <Check size={13} /> : <Copy size={13} />}
-                    </button>
+                      {copiedKey === algo ? <Check size={14} /> : <Copy size={14} />}
+                    </Button>
                   </div>
                 ))}
               </div>
