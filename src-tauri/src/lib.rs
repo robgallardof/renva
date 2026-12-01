@@ -16,11 +16,12 @@ use renva_core_image::{
 };
 use renva_core_pdf::{
     apply_pdf_annotations as core_apply_pdf_annotations, compress_pdf as core_compress_pdf,
-    extract_and_rotate_pages, extract_pdf_text as core_extract_pdf_text,
-    images_to_pdf as core_images_to_pdf, inspect_pdf as core_inspect_pdf,
-    merge_pdfs as core_merge_pdfs, pdf_to_docx as core_pdf_to_docx,
-    text_to_pdf as core_text_to_pdf, update_pdf_metadata as core_update_pdf_metadata, PageRotation,
-    PdfCompressOutput, PdfDocxOutput, PdfEditRequest, PdfInfo, PdfMetadataPatch, PdfTextExtraction,
+    decrypt_pdf as core_decrypt_pdf, encrypt_pdf as core_encrypt_pdf, extract_and_rotate_pages,
+    extract_pdf_text as core_extract_pdf_text, images_to_pdf as core_images_to_pdf,
+    inspect_pdf as core_inspect_pdf, merge_pdfs as core_merge_pdfs,
+    pdf_to_docx as core_pdf_to_docx, text_to_pdf as core_text_to_pdf,
+    update_pdf_metadata as core_update_pdf_metadata, PageRotation, PdfCompressOutput,
+    PdfDocxOutput, PdfEditRequest, PdfInfo, PdfMetadataPatch, PdfTextExtraction,
 };
 
 #[tauri::command]
@@ -95,6 +96,20 @@ fn apply_pdf_annotations(bytes: Vec<u8>, edits: PdfEditRequest) -> Result<Vec<u8
 }
 
 #[tauri::command]
+fn encrypt_pdf(
+    bytes: Vec<u8>,
+    user_password: String,
+    owner_password: Option<String>,
+) -> Result<Vec<u8>, String> {
+    core_encrypt_pdf(&bytes, &user_password, owner_password.as_deref())
+}
+
+#[tauri::command]
+fn decrypt_pdf(bytes: Vec<u8>, password: String) -> Result<Vec<u8>, String> {
+    core_decrypt_pdf(&bytes, &password)
+}
+
+#[tauri::command]
 fn list_zip(bytes: Vec<u8>) -> Result<Vec<ArchiveEntryInfo>, String> {
     core_list_zip(&bytes)
 }
@@ -152,6 +167,8 @@ pub fn run() {
             pdf_to_docx,
             text_to_pdf,
             apply_pdf_annotations,
+            encrypt_pdf,
+            decrypt_pdf,
             list_zip,
             create_zip,
             extract_zip,

@@ -226,6 +226,35 @@ export const engine = {
     return toBytes(await callWorker<Uint8Array>("applyPdfAnnotations", { bytes, edits }));
   },
 
+  async encryptPdf(
+    bytes: Uint8Array,
+    userPassword: string,
+    ownerPassword?: string,
+  ): Promise<Uint8Array> {
+    if (isTauri()) {
+      const raw = await window.__TAURI__!.core.invoke<number[]>("encrypt_pdf", {
+        bytes: Array.from(bytes),
+        userPassword,
+        ownerPassword: ownerPassword ?? null,
+      });
+      return toBytes(raw);
+    }
+    return toBytes(
+      await callWorker<Uint8Array>("encryptPdf", { bytes, userPassword, ownerPassword }),
+    );
+  },
+
+  async decryptPdf(bytes: Uint8Array, password: string): Promise<Uint8Array> {
+    if (isTauri()) {
+      const raw = await window.__TAURI__!.core.invoke<number[]>("decrypt_pdf", {
+        bytes: Array.from(bytes),
+        password,
+      });
+      return toBytes(raw);
+    }
+    return toBytes(await callWorker<Uint8Array>("decryptPdf", { bytes, password }));
+  },
+
   async listZip(bytes: Uint8Array): Promise<ArchiveEntryInfo[]> {
     if (isTauri()) {
       return window.__TAURI__!.core.invoke<ArchiveEntryInfo[]>("list_zip", {

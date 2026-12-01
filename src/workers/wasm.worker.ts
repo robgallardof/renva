@@ -5,7 +5,9 @@ import init, {
   convert_file_wasm,
   convert_image_wasm,
   create_zip_wasm,
+  decrypt_pdf_wasm,
   detect_file,
+  encrypt_pdf_wasm,
   extract_pdf_pages_wasm,
   extract_pdf_text_wasm,
   extract_zip_wasm,
@@ -120,6 +122,20 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       case "applyPdfAnnotations": {
         const { bytes, edits } = payload as { bytes: Uint8Array; edits: unknown };
         result = apply_pdf_annotations_wasm(bytes, JSON.stringify(edits));
+        break;
+      }
+      case "encryptPdf": {
+        const { bytes, userPassword, ownerPassword } = payload as {
+          bytes: Uint8Array;
+          userPassword: string;
+          ownerPassword?: string;
+        };
+        result = encrypt_pdf_wasm(bytes, userPassword, ownerPassword);
+        break;
+      }
+      case "decryptPdf": {
+        const { bytes, password } = payload as { bytes: Uint8Array; password: string };
+        result = decrypt_pdf_wasm(bytes, password);
         break;
       }
       case "listZip": {

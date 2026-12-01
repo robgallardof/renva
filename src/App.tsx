@@ -8,18 +8,23 @@ import {
   Check,
   Code2,
   Copy,
+  Crop,
   Download,
   FileCode2,
   FileText,
   Image as ImageIcon,
   Layers,
   LoaderCircle,
+  Lock,
   Moon,
+  RefreshCw,
   RotateCw,
+  ScanText,
   ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
+  Unlock,
   Workflow,
 } from "lucide-react";
 import { engine } from "./engine";
@@ -27,6 +32,7 @@ import type {
   ArchiveEntryInfo,
   ArchiveFileInput,
   CompressionMode,
+  CropRect,
   DataFormat,
   ImageFormatTarget,
   ImageOutput,
@@ -42,12 +48,15 @@ import {
   replaceExtension,
   savingsPercent,
 } from "./lib/format";
+import { recognizeImageText } from "./lib/ocr";
 import {
   renderPdfPagesToImages,
   renderPdfThumbnails,
   type RenderedPdfPage,
 } from "./lib/pdf-render";
+import { APP_VERSION, checkForUpdates, type UpdateCheckResult } from "./lib/updater";
 import ImageCompareSlider from "./components/ImageCompareSlider";
+import ImageCropPreview from "./components/ImageCropPreview";
 import PdfEditor from "./components/PdfEditor";
 import PipelineRunner from "./components/PipelineRunner";
 import UniversalConverter from "./components/UniversalConverter";
@@ -143,6 +152,11 @@ export default function App() {
   const [saturation, setSaturation] = useState(0);
   const [backgroundHex, setBackgroundHex] = useState("#ffffff");
   const [svgScale, setSvgScale] = useState(2);
+  const [showVisualCrop, setShowVisualCrop] = useState(false);
+  const [cropRect, setCropRect] = useState<CropRect | null>(null);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState("");
+  const [imageOcrText, setImageOcrText] = useState("");
+  const [ocrProgress, setOcrProgress] = useState<number | null>(null);
   const [imageResults, setImageResults] = useState<ConvertedImageItem[]>([]);
 
   // PDF Toolkit
@@ -157,9 +171,15 @@ export default function App() {
   const [pdfCompressResult, setPdfCompressResult] = useState<PdfCompressOutput | null>(null);
   const [pdfExtracted, setPdfExtracted] = useState<PdfTextExtraction | null>(null);
   const [pdfDocxWarnings, setPdfDocxWarnings] = useState<string[]>([]);
+  const [pdfPassword, setPdfPassword] = useState("");
+  const [pdfOwnerPassword, setPdfOwnerPassword] = useState("");
   const [metaTitle, setMetaTitle] = useState("");
   const [metaAuthor, setMetaAuthor] = useState("");
   const [metaSubject, setMetaSubject] = useState("");
+
+  // Updater (user-initiated only)
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
 
   // Archive
   const [archiveMode, setArchiveMode] = useState<"create" | "inspect">("create");
@@ -193,6 +213,26 @@ export default function App() {
       }
     };
   }, [imageResults]);
+
+  useEffect(() => {
+    const first = imageFiles[0];
+    if (!first) {
+      setCropPreviewUrl("");
+      setCropRect(null);
+      return;
+    }
+    let active = true;
+    let url = "";
+    void engine.detectFile(first.bytes, first.name).then((info) => {
+      if (!active) return;
+      url = bytesToBlobUrl(first.bytes, info.mime);
+      setCropPreviewUrl(url);
+    });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [imageFiles]);
 
   async function loadPdfForSingleMode(file: LoadedFile, mode: PdfMode) {
     setBusy(true);
@@ -360,6 +400,7 @@ export default function App() {
           maxHeight: mh > 0 ? mh : undefined,
           preserveAspect,
           scaleFactor: scaleFactor !== 1 ? scaleFactor : undefined,
+          crop: cropRect ?? undefined,
           rotateDegrees: rotate,
           flipHorizontal: flipH,
           flipVertical: flipV,
@@ -412,6 +453,105 @@ export default function App() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function runImageOcr() {
+    const first = imageFiles[0];
+    if (!first) return;
+    setError("");
+    setBusy(true);
+    setOcrProgress(0);
+    setImageOcrText("");
+    try {
+      const info = await engine.detectFile(first.bytes, first.name);
+      const copy = new Uint8Array(first.bytes.byteLength);
+      copy.set(first.bytes);
+      const blob = new Blob([copy], { type: info.mime });
+      const text = await recognizeImageText(blob, "spa+eng", (pct) => setOcrProgress(pct));
+      setImageOcrText(text || "(No text detected)");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOcrProgress(null);
+      setBusy(false);
+    }
+  }
+
+  async function runPdfOcr() {
+    const primary = pdfFiles[0];
+    if (!primary) return;
+    setError("");
+    setBusy(true);
+    setOcrProgress(0);
+    try {
+      const pageCount = primary.info?.pageCount ?? 1;
+      const pages = Array.from({ length: Math.min(pageCount, 25) }, (_, i) => i + 1);
+      const rendered = await renderPdfPagesToImages(primary.file.bytes, pages, "png", 2, 0.95);
+      const recognized: string[] = [];
+      for (let i = 0; i < rendered.length; i++) {
+        const copy = new Uint8Array(rendered[i].bytes.byteLength);
+        copy.set(rendered[i].bytes);
+        const txt = await recognizeImageText(new Blob([copy], { type: "image/png" }), "spa+eng", (pct) => {
+          const overall = Math.round(((i + pct / 100) / rendered.length) * 100);
+          setOcrProgress(overall);
+        });
+        recognized.push(txt);
+      }
+      setPdfExtracted({
+        pageCount: recognized.length,
+        pages: recognized,
+        likelyScanned: false,
+        warnings: [],
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOcrProgress(null);
+      setBusy(false);
+    }
+  }
+
+  async function runEncryptPdf() {
+    const primary = pdfFiles[0];
+    if (!primary || !pdfPassword.trim()) return;
+    setError("");
+    setBusy(true);
+    try {
+      const locked = await engine.encryptPdf(
+        primary.file.bytes,
+        pdfPassword,
+        pdfOwnerPassword.trim() || undefined,
+      );
+      downloadBytes(locked, replaceExtension(primary.file.name, "protected.pdf"), "application/pdf");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runDecryptPdf() {
+    const primary = pdfFiles[0];
+    if (!primary || !pdfPassword.trim()) return;
+    setError("");
+    setBusy(true);
+    try {
+      const unlocked = await engine.decryptPdf(primary.file.bytes, pdfPassword);
+      downloadBytes(unlocked, replaceExtension(primary.file.name, "unlocked.pdf"), "application/pdf");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCheckUpdates() {
+    setCheckingUpdate(true);
+    try {
+      setUpdateResult(await checkForUpdates());
+    } finally {
+      setCheckingUpdate(false);
     }
   }
 
@@ -704,7 +844,7 @@ export default function App() {
     <div className="renva-shell">
       <aside className="renva-sidebar" aria-label="Renva navigation">
         <div className="renva-brand">
-          <img src="/renva.svg" width="32" height="32" alt="Renva" />
+          <img src={`${import.meta.env.BASE_URL}renva.svg`} width="32" height="32" alt="Renva" />
           <span className="wordmark">renva</span>
         </div>
         <nav className="renva-nav">
@@ -732,6 +872,40 @@ export default function App() {
             <ShieldCheck size={14} />
             <span>{t("privacyBadge")}</span>
           </div>
+          <div className="updater-box">
+            <div className="updater-row">
+              <small className="muted">v{APP_VERSION}</small>
+              <button
+                type="button"
+                className="action-button"
+                disabled={checkingUpdate}
+                onClick={() => void handleCheckUpdates()}
+              >
+                <RefreshCw size={12} className={checkingUpdate ? "spin" : ""} />
+                {checkingUpdate ? t("checkingUpdates") : t("checkUpdates")}
+              </button>
+            </div>
+            {updateResult && (
+              <div className="updater-status" role="status">
+                {updateResult.status === "up-to-date" &&
+                  t("upToDate", { version: updateResult.latestVersion })}
+                {updateResult.status === "available" && (
+                  <>
+                    <span>{t("updateAvailable", { version: updateResult.latestVersion })} · </span>
+                    <a
+                      className="updater-link"
+                      href={updateResult.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t("openRelease")}
+                    </a>
+                  </>
+                )}
+                {updateResult.status === "error" && updateResult.message}
+              </div>
+            )}
+          </div>
         </div>
       </aside>
 
@@ -739,7 +913,7 @@ export default function App() {
         <header className="renva-topbar">
           <div className="topbar-title">
             <span className="mobile-brand">
-              <img src="/renva.svg" width="24" height="24" alt="Renva" />
+              <img src={`${import.meta.env.BASE_URL}renva.svg`} width="24" height="24" alt="Renva" />
               <strong>renva</strong>
             </span>
             <span className="runtime-pill">
@@ -1045,6 +1219,26 @@ export default function App() {
                   type="button"
                   className="action-button"
                   disabled={busy || imageFiles.length === 0}
+                  onClick={() => setShowVisualCrop((v) => !v)}
+                >
+                  <Crop size={15} />
+                  {t("visualCropToggle")}
+                </button>
+                <button
+                  type="button"
+                  className="action-button"
+                  disabled={busy || imageFiles.length === 0}
+                  onClick={() => void runImageOcr()}
+                >
+                  <ScanText size={15} />
+                  {ocrProgress !== null
+                    ? t("ocrRunning", { pct: ocrProgress })
+                    : t("ocrRunButton")}
+                </button>
+                <button
+                  type="button"
+                  className="action-button"
+                  disabled={busy || imageFiles.length === 0}
                   onClick={() => void runFaviconPack()}
                 >
                   <Sparkles size={15} />
@@ -1068,6 +1262,8 @@ export default function App() {
                     onClick={() => {
                       setImageFiles([]);
                       setImageResults([]);
+                      setCropRect(null);
+                      setImageOcrText("");
                     }}
                   >
                     <Trash2 size={15} />
@@ -1075,6 +1271,21 @@ export default function App() {
                   </button>
                 )}
               </div>
+
+              {showVisualCrop && cropPreviewUrl && (
+                <ImageCropPreview
+                  imageUrl={cropPreviewUrl}
+                  crop={cropRect}
+                  onChange={setCropRect}
+                />
+              )}
+
+              {imageOcrText && (
+                <div className="card">
+                  <span className="eyebrow">{t("ocrResultLabel")}</span>
+                  <textarea rows={6} readOnly value={imageOcrText} />
+                </div>
+              )}
 
               {imageResults.length > 0 && (
                 <div className="results-grid">
@@ -1489,7 +1700,58 @@ export default function App() {
                   </div>
 
                   <div className="card">
-                    <span className="eyebrow">PDF → Word (.docx) / Markdown</span>
+                    <div className="card-header">
+                      <span className="eyebrow">{t("pdfSecurityTitle")}</span>
+                      {primaryPdf.info?.encrypted && (
+                        <span className="format-badge">
+                          <Lock size={12} /> {t("pdfEncryptedBadge")}
+                        </span>
+                      )}
+                    </div>
+                    <div className="controls-grid">
+                      <label className="field">
+                        <span>{t("pdfPasswordPlaceholder")}</span>
+                        <input
+                          type="password"
+                          value={pdfPassword}
+                          placeholder={t("pdfPasswordPlaceholder")}
+                          onChange={(e) => setPdfPassword(e.target.value)}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>{t("pdfOwnerPlaceholder")}</span>
+                        <input
+                          type="password"
+                          value={pdfOwnerPassword}
+                          placeholder={t("pdfOwnerPlaceholder")}
+                          onChange={(e) => setPdfOwnerPassword(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <div className="action-bar" style={{ marginTop: "0.75rem" }}>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={busy || !pdfPassword.trim() || Boolean(primaryPdf.info?.encrypted)}
+                        onClick={() => void runEncryptPdf()}
+                      >
+                        <Lock size={15} />
+                        {t("lockPdfBtn")}
+                      </button>
+                      <button
+                        type="button"
+                        className="action-button"
+                        disabled={busy || !pdfPassword.trim()}
+                        onClick={() => void runDecryptPdf()}
+                      >
+                        <Unlock size={15} />
+                        {t("unlockPdfBtn")}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="card">
+                    <span className="eyebrow">PDF → Word (.docx) / Markdown / OCR</span>
                     <div className="action-bar">
                       <button
                         type="button"
@@ -1508,6 +1770,17 @@ export default function App() {
                       >
                         <FileCode2 size={15} />
                         {t("runPdfExtractText")}
+                      </button>
+                      <button
+                        type="button"
+                        className="action-button"
+                        disabled={busy}
+                        onClick={() => void runPdfOcr()}
+                      >
+                        <ScanText size={15} />
+                        {ocrProgress !== null
+                          ? t("ocrRunning", { pct: ocrProgress })
+                          : t("ocrRunButton")}
                       </button>
                     </div>
                     {pdfDocxWarnings.map((w, i) => (

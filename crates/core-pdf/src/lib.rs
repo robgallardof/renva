@@ -986,6 +986,235 @@ pub fn apply_pdf_annotations(bytes: &[u8], edits: &PdfEditRequest) -> Result<Vec
     Ok(out)
 }
 
+const PDF_PAD_BYTES: [u8; 32] = [
+    0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+    0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+];
+
+fn rc4_apply(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut s = [0u8; 256];
+    for (i, slot) in s.iter_mut().enumerate() {
+        *slot = i as u8;
+    }
+    let mut j: u8 = 0;
+    for i in 0..256 {
+        j = j.wrapping_add(s[i]).wrapping_add(key[i % key.len()]);
+        s.swap(i, j as usize);
+    }
+    let mut i: u8 = 0;
+    let mut j: u8 = 0;
+    let mut out = Vec::with_capacity(data.len());
+    for &b in data {
+        i = i.wrapping_add(1);
+        j = j.wrapping_add(s[i as usize]);
+        s.swap(i as usize, j as usize);
+        let k = s[s[i as usize].wrapping_add(s[j as usize]) as usize];
+        out.push(b ^ k);
+    }
+    out
+}
+
+fn pad_pdf_password(password: &[u8]) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    let len = password.len().min(32);
+    out[..len].copy_from_slice(&password[..len]);
+    if len < 32 {
+        out[len..].copy_from_slice(&PDF_PAD_BYTES[..32 - len]);
+    }
+    out
+}
+
+fn aes128_cbc_encrypt_object(
+    file_key: &[u8; 16],
+    file_id: &[u8; 16],
+    obj_id: ObjectId,
+    plaintext: &[u8],
+) -> Vec<u8> {
+    use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
+    use md5::{Digest as _, Md5};
+
+    let mut key_input = Vec::with_capacity(25);
+    key_input.extend_from_slice(file_key);
+    key_input.extend_from_slice(&obj_id.0.to_le_bytes()[..3]);
+    key_input.extend_from_slice(&obj_id.1.to_le_bytes()[..2]);
+    key_input.extend_from_slice(b"sAlT");
+    let obj_key = Md5::digest(&key_input);
+
+    let mut iv_hasher = Md5::new();
+    iv_hasher.update(file_id);
+    iv_hasher.update(obj_id.0.to_le_bytes());
+    iv_hasher.update(obj_id.1.to_le_bytes());
+    iv_hasher.update(b"RenvaAESIV");
+    let iv = iv_hasher.finalize();
+
+    type Aes128CbcEnc = cbc::Encryptor<aes::Aes128>;
+    let cipher = Aes128CbcEnc::new((&obj_key[..]).into(), (&iv[..]).into());
+    let ciphertext = cipher.encrypt_padded_vec_mut::<Pkcs7>(plaintext);
+
+    let mut out = Vec::with_capacity(16 + ciphertext.len());
+    out.extend_from_slice(&iv);
+    out.extend_from_slice(&ciphertext);
+    out
+}
+
+/// Encrypts a PDF with PDF 1.6 standard AES-128-CBC (V=4, R=4, CFM=AESV2).
+pub fn encrypt_pdf(
+    bytes: &[u8],
+    user_password: &str,
+    owner_password: Option<&str>,
+) -> Result<Vec<u8>, String> {
+    use md5::{Digest as _, Md5};
+    use sha2::Sha256;
+
+    if user_password.is_empty() {
+        return Err("Provide a non-empty password to protect the PDF.".into());
+    }
+    let mut doc = Document::load_mem(bytes).map_err(|e| format!("Invalid PDF: {e}"))?;
+    if doc.is_encrypted() {
+        return Err("PDF is already encrypted; unlock it first before changing passwords.".into());
+    }
+    doc.compress();
+
+    // Deterministic unique 16-byte file ID derived from document bytes + password
+    let mut id_hasher = Sha256::new();
+    id_hasher.update(bytes);
+    id_hasher.update(user_password.as_bytes());
+    let id_digest = id_hasher.finalize();
+    let mut file_id = [0u8; 16];
+    file_id.copy_from_slice(&id_digest[..16]);
+
+    let user_bytes = user_password.as_bytes();
+    let owner_bytes = owner_password
+        .filter(|s| !s.is_empty())
+        .map(str::as_bytes)
+        .unwrap_or(user_bytes);
+
+    // Algorithm 3.3: Compute /O (owner password hash, 32 bytes)
+    let mut owner_key_digest = Md5::digest(pad_pdf_password(owner_bytes));
+    for _ in 0..50 {
+        owner_key_digest = Md5::digest(owner_key_digest);
+    }
+    let mut o_val = rc4_apply(&owner_key_digest[..16], &pad_pdf_password(user_bytes));
+    let mut temp_key = [0u8; 16];
+    for i in 1u8..=19 {
+        for (idx, b) in owner_key_digest[..16].iter().enumerate() {
+            temp_key[idx] = b ^ i;
+        }
+        o_val = rc4_apply(&temp_key, &o_val);
+    }
+
+    // Permissions: allow high-quality printing and content extraction, deny modification
+    let permissions: i32 = -1852;
+
+    // Algorithm 3.2: Compute 16-byte file encryption key
+    let mut key_buf = Vec::with_capacity(96);
+    key_buf.extend_from_slice(&pad_pdf_password(user_bytes));
+    key_buf.extend_from_slice(&o_val);
+    key_buf.extend_from_slice(&(permissions as u32).to_le_bytes());
+    key_buf.extend_from_slice(&file_id);
+    let mut digest = Md5::digest(&key_buf);
+    for _ in 0..50 {
+        digest = Md5::digest(&digest[..16]);
+    }
+    let mut file_key = [0u8; 16];
+    file_key.copy_from_slice(&digest[..16]);
+
+    // Algorithm 3.5: Compute /U (user password hash, 32 bytes)
+    let mut u_hasher = Md5::new();
+    u_hasher.update(PDF_PAD_BYTES);
+    u_hasher.update(file_id);
+    let mut u_val = rc4_apply(&file_key, &u_hasher.finalize());
+    for i in 1u8..=19 {
+        for (idx, b) in file_key.iter().enumerate() {
+            temp_key[idx] = b ^ i;
+        }
+        u_val = rc4_apply(&temp_key, &u_val);
+    }
+    u_val.extend_from_slice(&PDF_PAD_BYTES[..16]);
+
+    let info_id = doc
+        .trailer
+        .get(b"Info")
+        .ok()
+        .and_then(|o| o.as_reference().ok());
+
+    for (&obj_id, obj) in doc.objects.iter_mut() {
+        match obj {
+            Object::Stream(stream) => {
+                let enc = aes128_cbc_encrypt_object(&file_key, &file_id, obj_id, &stream.content);
+                stream.set_content(enc);
+            }
+            Object::String(content, format) => {
+                *content = aes128_cbc_encrypt_object(&file_key, &file_id, obj_id, content);
+                *format = lopdf::StringFormat::Hexadecimal;
+            }
+            Object::Dictionary(dict) if Some(obj_id) == info_id => {
+                for (_, val) in dict.iter_mut() {
+                    if let Object::String(content, format) = val {
+                        *content = aes128_cbc_encrypt_object(&file_key, &file_id, obj_id, content);
+                        *format = lopdf::StringFormat::Hexadecimal;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let encrypt_id = doc.add_object(dictionary! {
+        "Filter" => "Standard",
+        "V" => 4,
+        "R" => 4,
+        "Length" => 128,
+        "O" => Object::String(o_val, lopdf::StringFormat::Hexadecimal),
+        "U" => Object::String(u_val, lopdf::StringFormat::Hexadecimal),
+        "P" => i64::from(permissions),
+        "EncryptMetadata" => true,
+        "CF" => dictionary! {
+            "StdCF" => dictionary! {
+                "AuthEvent" => "DocOpen",
+                "CFM" => "AESV2",
+                "Length" => 16,
+            },
+        },
+        "StmF" => "StdCF",
+        "StrF" => "StdCF",
+    });
+
+    doc.version = "1.6".into();
+    doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+    doc.trailer.set("Encrypt", encrypt_id);
+    doc.trailer.set(
+        "ID",
+        Object::Array(vec![
+            Object::String(file_id.to_vec(), lopdf::StringFormat::Hexadecimal),
+            Object::String(file_id.to_vec(), lopdf::StringFormat::Hexadecimal),
+        ]),
+    );
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out)
+        .map_err(|e| format!("Could not save encrypted PDF: {e}"))?;
+    Ok(out)
+}
+
+/// Unlocks an encrypted PDF using the supplied user password and returns an unencrypted PDF.
+pub fn decrypt_pdf(bytes: &[u8], password: &str) -> Result<Vec<u8>, String> {
+    let mut doc = Document::load_mem(bytes).map_err(|e| format!("Invalid PDF: {e}"))?;
+    if !doc.is_encrypted() {
+        return Err("This PDF is not password-protected.".into());
+    }
+    // Skip unencrypted XRef streams so lopdf does not try to AES-decrypt them.
+    doc.objects
+        .retain(|_, obj| obj.type_name().ok() != Some(b"XRef"));
+    doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+    doc.decrypt(password)
+        .map_err(|e| format!("Could not unlock PDF (check password or encryption version): {e}"))?;
+    let mut out = Vec::new();
+    doc.save_to(&mut out)
+        .map_err(|e| format!("Could not save unlocked PDF: {e}"))?;
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1095,5 +1324,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(inspect_pdf(&annotated).unwrap().page_count, 1);
+    }
+
+    #[test]
+    fn encrypts_and_decrypts_pdf_with_aes128() {
+        let pdf = text_to_pdf("Confidential Renva Document", Some("Secret")).unwrap();
+        let locked = encrypt_pdf(&pdf, "renva-pass-2026", Some("owner-999")).unwrap();
+        assert!(inspect_pdf(&locked).unwrap().encrypted);
+        assert!(decrypt_pdf(&locked, "wrong-pass").is_err());
+
+        let unlocked = decrypt_pdf(&locked, "renva-pass-2026").unwrap();
+        assert!(!inspect_pdf(&unlocked).unwrap().encrypted);
+        let text = extract_pdf_text(&unlocked).unwrap();
+        assert!(text.pages[0].contains("Confidential"));
     }
 }

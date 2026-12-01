@@ -79,7 +79,14 @@ test("smart drop detects magic-byte mismatch, rasterizes SVG with compare slider
   await page.getByRole("button", { name: "Convertir imagen", exact: true }).click();
   await expect(page.getByRole("heading", { name: /compresión HD sin pérdida/i })).toBeVisible();
 
-  // Apply Upscale 2x HD + Enhance preset, convert SVG (96x96 @ 2x svgScale = 192 -> 2x upscale = 384x384), and verify compare slider renders
+  // Open visual cropper and apply 1:1 ratio preset
+  await page.getByRole("button", { name: "Recorte visual", exact: true }).click();
+  await expect(page.locator(".crop-card")).toBeVisible();
+  await page.getByRole("button", { name: "1:1", exact: true }).click();
+  await expect(page.locator(".crop-card")).toContainText("96×96 px");
+
+  // Reset crop, apply Upscale 2x HD + Enhance preset, convert SVG (96x96 @ 2x svgScale = 192 -> 2x upscale = 384x384), and verify compare slider renders
+  await page.getByRole("button", { name: "Quitar recorte", exact: true }).click();
   await page.getByRole("button", { name: "Upscale 2x HD + Enhance", exact: true }).click();
   await page.getByRole("button", { name: /Convertir archivos \(1\)/i }).click();
   await expect(page.locator(".compare-box")).toBeVisible();
@@ -157,6 +164,27 @@ test("PDF toolkit: organize thumbnails, visual editor annotations, PDF to images
   await page.getByRole("button", { name: "Exportar a Word (.docx)", exact: true }).click();
   const pdfDocxDownload = await pdfDocxPromise;
   expect(pdfDocxDownload.suggestedFilename()).toBe("renva-sample.docx");
+
+  // Protect PDF with AES-128 password, reload protected PDF, verify badge, and unlock it
+  await page.getByPlaceholder("Escribe la contraseña").fill("renva-2026");
+  const lockPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Proteger PDF", exact: true }).click();
+  const lockDownload = await lockPromise;
+  expect(lockDownload.suggestedFilename()).toBe("renva-sample.protected.pdf");
+  const lockedPath = await lockDownload.path();
+  const lockedBytes = fs.readFileSync(lockedPath!);
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "locked.pdf",
+    mimeType: "application/pdf",
+    buffer: lockedBytes,
+  });
+  await expect(page.getByText("Protegido con contraseña")).toBeVisible();
+  await page.getByPlaceholder("Escribe la contraseña").fill("renva-2026");
+  const unlockPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Desbloquear PDF", exact: true }).click();
+  const unlockDownload = await unlockPromise;
+  expect(unlockDownload.suggestedFilename()).toBe("locked.unlocked.pdf");
 
   expect(errors).toEqual([]);
 });

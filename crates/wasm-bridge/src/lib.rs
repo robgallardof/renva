@@ -5,9 +5,9 @@ use renva_core_docs::{convert_data, markdown_to_docx, markdown_to_html, parse_da
 use renva_core_domain::{detect_file_kind, sha256_hex};
 use renva_core_image::{convert_image, generate_favicon_pack, ImageTransformOptions};
 use renva_core_pdf::{
-    apply_pdf_annotations, compress_pdf, extract_and_rotate_pages, extract_pdf_text, images_to_pdf,
-    inspect_pdf, merge_pdfs, pdf_to_docx, text_to_pdf, update_pdf_metadata, PageRotation,
-    PdfEditRequest, PdfMetadataPatch,
+    apply_pdf_annotations, compress_pdf, decrypt_pdf, encrypt_pdf, extract_and_rotate_pages,
+    extract_pdf_text, images_to_pdf, inspect_pdf, merge_pdfs, pdf_to_docx, text_to_pdf,
+    update_pdf_metadata, PageRotation, PdfEditRequest, PdfMetadataPatch,
 };
 use wasm_bindgen::prelude::*;
 
@@ -111,6 +111,20 @@ pub fn text_to_pdf_wasm(text: &str, title: Option<String>) -> Result<Vec<u8>, Js
 pub fn apply_pdf_annotations_wasm(bytes: &[u8], edits_json: &str) -> Result<Vec<u8>, JsValue> {
     let edits: PdfEditRequest = serde_json::from_str(edits_json).map_err(to_js_err)?;
     apply_pdf_annotations(bytes, &edits).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn encrypt_pdf_wasm(
+    bytes: &[u8],
+    user_password: &str,
+    owner_password: Option<String>,
+) -> Result<Vec<u8>, JsValue> {
+    encrypt_pdf(bytes, user_password, owner_password.as_deref()).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn decrypt_pdf_wasm(bytes: &[u8], password: &str) -> Result<Vec<u8>, JsValue> {
+    decrypt_pdf(bytes, password).map_err(to_js_err)
 }
 
 #[wasm_bindgen]

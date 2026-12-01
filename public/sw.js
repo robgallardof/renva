@@ -1,5 +1,5 @@
-const CACHE_NAME = "renva-offline-v1";
-const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/renva.svg"];
+const CACHE_NAME = "renva-offline-v2";
+const PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "./renva.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -26,7 +26,7 @@ self.addEventListener("fetch", (event) => {
     caches.match(req).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((response) => {
-        if (response.ok && (url.pathname.startsWith("/assets/") || url.pathname === "/")) {
+        if (response.ok && (url.pathname.includes("/assets/") || url.pathname.endsWith("/"))) {
           const clone = response.clone();
           void caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }

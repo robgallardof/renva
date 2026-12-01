@@ -2985,10 +2985,14 @@ dependencies = [
 name = "renva-core-pdf"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "cbc",
  "image",
  "lopdf",
+ "md-5",
  "renva-core-docs",
  "serde",
+ "sha2 0.10.9",
 ]
 
 [[package]]
