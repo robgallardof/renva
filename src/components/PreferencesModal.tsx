@@ -201,7 +201,17 @@ export default function PreferencesModal({ open, onOpenChange, runtimeLabel }: P
                       </>
                     )}
                     {updateResult.status === "error" && (
-                      <span className="update-status-detail">{updateResult.message}</span>
+                      <>
+                        <span className="update-status-detail">{updateResult.message}</span>
+                        <a
+                          className="updater-link"
+                          href={updateResult.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink size={12} /> {t("openRelease")}
+                        </a>
+                      </>
                     )}
                   </div>
                 </div>
