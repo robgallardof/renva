@@ -2961,7 +2961,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "renva"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "renva-core-archive",
  "renva-core-codec",
@@ -2978,7 +2978,7 @@ dependencies = [
 
 [[package]]
 name = "renva-core-archive"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brotli 8.0.4",
  "flate2",
@@ -2989,7 +2989,7 @@ dependencies = [
 
 [[package]]
 name = "renva-core-codec"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "crc32fast",
@@ -3001,7 +3001,7 @@ dependencies = [
 
 [[package]]
 name = "renva-core-convert"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "renva-core-archive",
@@ -3015,7 +3015,7 @@ dependencies = [
 
 [[package]]
 name = "renva-core-docs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "csv",
  "pulldown-cmark",
@@ -3029,7 +3029,7 @@ dependencies = [
 
 [[package]]
 name = "renva-core-domain"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "sha2 0.10.9",
@@ -3037,7 +3037,7 @@ dependencies = [
 
 [[package]]
 name = "renva-core-image"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "color_quant",
@@ -3052,7 +3052,7 @@ dependencies = [
 
 [[package]]
 name = "renva-core-pdf"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes",
  "cbc",
@@ -3066,7 +3066,7 @@ dependencies = [
 
 [[package]]
 name = "renva-wasm-bridge"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "js-sys",
  "renva-core-archive",
