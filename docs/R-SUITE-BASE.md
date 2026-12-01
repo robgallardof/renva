@@ -54,16 +54,16 @@ src-tauri/           # Thin Tauri v2 desktop boundary invoking the same core-* c
 
 ---
 
-## 4. Branded Windows Installer (NSIS + Tauri v2)
+## 4. Modern Rust + Tauri v2 Windows Installer (`installer-ui/`)
 
-Standardize every R-Suite Windows installer under `src-tauri/`:
+Every R-Suite app ships a **2-stage modern Rust + Tauri v2 GUI installer** (matching Rivest):
 
-1. `src-tauri/installer/installer.nsi` — Custom dark NSIS Modern UI 2 template with app-specific `MUI_BGCOLOR` and `MUI_TEXTCOLOR`.
-2. `src-tauri/installer-hooks.nsh` — Lifecycle hooks (`NSIS_HOOK_PREINSTALL`, `NSIS_HOOK_POSTINSTALL`, etc.).
-3. `src-tauri/installer/header.bmp` (`150×57` 24bpp BMP) and `sidebar.bmp` (`164×314` 24bpp BMP) rendered in the app's brand palette.
-4. `src-tauri/icons/` — Full icon set (`32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.ico`, `icon.icns`, Windows Store logos, Android/iOS).
-5. `src-tauri/tauri.conf.json` — `"languages": ["English", "Spanish"]`, `"displayLanguageSelector": true`, `"template": "installer/installer.nsi"`.
-6. Root `Launch-<App>.cmd` — Quick local launcher for developers/portable builds.
+1. **Stage 1 — Silent NSIS Payload (`src-tauri/`):** Tauri builds the standard per-user NSIS payload with `src-tauri/installer-hooks.nsh` (clean `dev.<app>.desktop` data removal on uninstall, preserving data on `/UPDATE`), `src-tauri/installer/installer.nsi`, and `src-tauri/icons/`.
+2. **Stage 2 — Custom Rust + Tauri GUI Wrapper (`installer-ui/`):**
+   - A standalone lightweight Tauri v2 + Rust binary (`installer-ui/src-tauri/src/main.rs`) that embeds the Stage-1 payload at compile time via `include_bytes!(env!("<APP>_INSTALLER_PAYLOAD"))`.
+   - Presents a modern split-panel dark UI (`installer-ui/ui/`) styled in the app's flagship palette with self-hosted `Poppins`, bilingual EN/ES selector, animated progress bar, one-click **Install** (runs payload silently with `/S` + `CREATE_NO_WINDOW`), and post-install **Open App** / **Close** actions.
+   - Supports `/S`, `/UPDATE`, `/NS`, and `/D=<path>` forwarding for silent/automated CI install-and-uninstall verification.
+3. Root `Launch-<App>.cmd` — Quick local launcher for developers/portable builds.
 
 ---
 

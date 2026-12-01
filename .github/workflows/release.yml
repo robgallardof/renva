@@ -39,15 +39,47 @@ jobs:
           pnpm run wasm:build
           pnpm test
 
-      - name: Build Tauri Windows installers (NSIS & MSI)
-        run: pnpm tauri build --bundles nsis,msi
+      - name: Build Tauri Windows base payload (NSIS)
+        run: pnpm tauri build --ci --bundles nsis
+
+      - name: Build modern Rust + Tauri GUI installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          $payload = @(Get-ChildItem "target/release/bundle/nsis" -Filter "*-setup.exe" -File)
+          if ($payload.Count -ne 1) { throw "Expected exactly one NSIS payload" }
+          $env:RENVA_INSTALLER_PAYLOAD = $payload[0].FullName
+          $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE "target"
+          pnpm --dir installer-ui run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR "release/renva-installer.exe") -Destination (Join-Path $env:GITHUB_WORKSPACE "release-assets/Renva_${version}_x64-setup.exe")
+
+      - name: Verify silent install and clean uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release-assets -Filter "*_x64-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Modern installer missing from release-assets" }
+          $install = Join-Path $env:RUNNER_TEMP "renva-install-test"
+          $data = @((Join-Path $env:APPDATA "dev.renva.desktop"), (Join-Path $env:LOCALAPPDATA "dev.renva.desktop"))
+          $p1 = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$install" -PassThru -Wait -WindowStyle Hidden
+          if ($p1.ExitCode -ne 0 -or !(Test-Path (Join-Path $install "uninstall.exe"))) { throw "Could not install Renva" }
+          foreach ($path in $data) {
+            New-Item -ItemType Directory -Path $path -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $path "fixture.json") -Value "{}"
+          }
+          $p2 = Start-Process -FilePath (Join-Path $install "uninstall.exe") -ArgumentList "/S /UPDATE" -PassThru -Wait -WindowStyle Hidden
+          if ($p2.ExitCode -ne 0) { throw "Update uninstall failed" }
+          foreach ($path in $data) { if (!(Test-Path $path)) { throw "Update removed app data" } }
+          $p3 = Start-Process -FilePath $setup.FullName -ArgumentList "/S /UPDATE /D=$install" -PassThru -Wait -WindowStyle Hidden
+          if ($p3.ExitCode -ne 0) { throw "Update reinstall failed" }
+          $p4 = Start-Process -FilePath (Join-Path $install "uninstall.exe") -ArgumentList "/S" -PassThru -Wait -WindowStyle Hidden
+          if ($p4.ExitCode -ne 0 -or (Test-Path (Join-Path $install "renva.exe"))) { throw "Could not uninstall Renva" }
+          foreach ($path in $data) { if (Test-Path $path) { throw "Uninstall left app data behind" } }
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force release-assets | Out-Null
-          Copy-Item "target/release/bundle/nsis/*.exe" release-assets/ -ErrorAction SilentlyContinue
-          Copy-Item "target/release/bundle/msi/*.msi" release-assets/ -ErrorAction SilentlyContinue
           $lines = Get-ChildItem release-assets -File | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)"

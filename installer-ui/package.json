@@ -1,0 +1,8 @@
+{
+  "name": "renva-installer-ui",
+  "private": true,
+  "version": "0.1.2",
+  "scripts": {
+    "build": "node ../node_modules/@tauri-apps/cli/tauri.js build --ci --no-bundle"
+  }
+}

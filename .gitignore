@@ -3,6 +3,9 @@ dist/
 target/
 src/wasm-pkg/
 src-tauri/gen/
+installer-ui/src-tauri/gen/
+installer-ui/src-tauri/target/
+release-assets/
 tsconfig.tsbuildinfo
 test-results/
 playwright-report/

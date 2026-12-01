@@ -85,7 +85,7 @@ Read the complete workspace guide in [English](docs/WORKSPACE.md) or [Español](
 
 ## <img src="assets/readme/icons/box.svg" width="24" height="24" alt="" /> Desktop builds &amp; Web PWA
 
-- **Windows x64 Installer (`.exe` / `.msi`):** Download a versioned bilingual installer from [GitHub Releases](https://github.com/robgallardof/renva/releases/latest). Every release includes `SHA256SUMS.txt`. The NSIS installer registers Renva in Windows (English & Spanish) and cleans up local `dev.renva.desktop` user folders on regular uninstall.
+- **Windows x64 Modern Rust + Tauri Installer (`.exe`):** Download a versioned bilingual installer from [GitHub Releases](https://github.com/robgallardof/renva/releases/latest). Every release includes `SHA256SUMS.txt`. Built with Rust + Tauri v2 (`installer-ui/`), it installs Renva for the current Windows user (English & Spanish), lets you launch Renva immediately on finish, and cleans up local `dev.renva.desktop` user folders on regular uninstall.
 - **Web & Mobile PWA:** Open [Renva Web](https://robgallardof.github.io/renva/) in any desktop or mobile browser and install it to your home screen for 100% offline use — zero cloud uploads, zero accounts, zero quotas.
 
 Renva is free and open source under the [MIT License](LICENSE).
