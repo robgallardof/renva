@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+src/wasm-pkg/
+src-tauri/gen/
+tsconfig.tsbuildinfo
+test-results/
+playwright-report/
+.rekora/
+*.log
+.DS_Store
+Thumbs.db

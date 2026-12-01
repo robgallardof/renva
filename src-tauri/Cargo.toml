@@ -1,0 +1,27 @@
+[package]
+name = "renva"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local-first universal file converter, compressor, and PDF workspace"
+
+[features]
+default = []
+custom-protocol = ["tauri/custom-protocol"]
+
+[lib]
+name = "renva_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+renva-core-archive = { path = "../crates/core-archive" }
+renva-core-docs = { path = "../crates/core-docs" }
+renva-core-domain = { path = "../crates/core-domain" }
+renva-core-image = { path = "../crates/core-image" }
+renva-core-pdf = { path = "../crates/core-pdf" }
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }

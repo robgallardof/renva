@@ -1,0 +1,20 @@
+[package]
+name = "renva-wasm-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+renva-core-archive = { path = "../core-archive" }
+renva-core-docs = { path = "../core-docs" }
+renva-core-domain = { path = "../core-domain" }
+renva-core-image = { path = "../core-image" }
+renva-core-pdf = { path = "../core-pdf" }
+serde.workspace = true
+serde-wasm-bindgen = "0.6"
+serde_json.workspace = true
+wasm-bindgen = "=0.2.130"

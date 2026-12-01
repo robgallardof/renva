@@ -1,0 +1,9 @@
+[package]
+name = "renva-core-archive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }

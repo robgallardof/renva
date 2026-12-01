@@ -1,0 +1,17 @@
+{
+  "name": "Renva",
+  "short_name": "Renva",
+  "description": "Local-first universal file converter, compressor, and PDF toolkit.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141617",
+  "theme_color": "#141617",
+  "icons": [
+    {
+      "src": "/renva.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

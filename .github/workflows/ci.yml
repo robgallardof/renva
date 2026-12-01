@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: pnpm/action-setup@v5
+        with:
+          version: "12.23.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt
+      - name: Install wasm-bindgen-cli
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: Rust unit tests & formatting
+        run: |
+          cargo fmt --all -- --check
+          cargo test --workspace --exclude renva
+      - name: Build WASM worker package
+        run: node scripts/build-wasm.mjs
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Unit tests & production build
+        run: |
+          pnpm test
+          pnpm run build
+      - name: Playwright E2E
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run test:e2e
