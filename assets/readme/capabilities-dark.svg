@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 168" role="img" aria-label="Renva capabilities">
+  <rect width="1200" height="168" rx="18" fill="#141617"/>
+  <g transform="translate(16 16)">
+    <rect width="278" height="136" rx="14" fill="#191c1e" stroke="#282d30" stroke-width="1.2"/>
+    <circle cx="24" cy="30" r="5" fill="#c9f081"/>
+    <text x="38" y="35" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#eef1f2">Universal Converter</text>
+    <foreignObject x="20" y="50" width="238" height="76">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;line-height:1.45;color:#9aa4a9;">40+ extensions across Images, Office, PDF, Data, Archives & Media.</div>
+    </foreignObject>
+  </g>
+<g transform="translate(310 16)">
+    <rect width="278" height="136" rx="14" fill="#191c1e" stroke="#282d30" stroke-width="1.2"/>
+    <circle cx="24" cy="30" r="5" fill="#c9f081"/>
+    <text x="38" y="35" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#eef1f2">Lossless HD Studio</text>
+    <foreignObject x="20" y="50" width="238" height="76">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;line-height:1.45;color:#9aa4a9;">Optimal PNG/WebP, 2x–4x Lanczos upscale, Auto Enhance HD & crop.</div>
+    </foreignObject>
+  </g>
+<g transform="translate(604 16)">
+    <rect width="278" height="136" rx="14" fill="#191c1e" stroke="#282d30" stroke-width="1.2"/>
+    <circle cx="24" cy="30" r="5" fill="#c9f081"/>
+    <text x="38" y="35" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#eef1f2">Visual PDF & Security</text>
+    <foreignObject x="20" y="50" width="238" height="76">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;line-height:1.45;color:#9aa4a9;">Merge, thumbnails, draw/sign, watermark, DOCX export & AES-128 lock.</div>
+    </foreignObject>
+  </g>
+<g transform="translate(898 16)">
+    <rect width="278" height="136" rx="14" fill="#191c1e" stroke="#282d30" stroke-width="1.2"/>
+    <circle cx="24" cy="30" r="5" fill="#c9f081"/>
+    <text x="38" y="35" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#eef1f2">Desktop + Offline PWA</text>
+    <foreignObject x="20" y="50" width="238" height="76">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;line-height:1.45;color:#9aa4a9;">Native Tauri v2 Windows .exe installer & offline Rust WASM mobile app.</div>
+    </foreignObject>
+  </g>
+</svg>

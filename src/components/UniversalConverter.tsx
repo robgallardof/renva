@@ -40,32 +40,32 @@ const FORMAT_GROUPS = [
   {
     key: "catImages",
     inputs: "PNG, JPG, WebP, SVG, GIF, BMP, ICO, TIFF, TGA, QOI, PNM/PPM, DDS, HDR",
-    outputs: "WebP, PNG, JPG, GIF, BMP, ICO, TIFF, TGA, QOI, PPM, PDF, SVG, HTML, Base64, ZIP, GZ",
+    outputsKey: "catImagesOut",
   },
   {
     key: "catDocs",
     inputs: "PDF, DOCX, PPTX, ODT, EPUB, RTF, Markdown (.md), HTML, TXT",
-    outputs: "PDF, DOCX, HTML, MD, TXT, RTF, PNG/JPG/WebP (desde PDF), Base64, ZIP, GZ",
+    outputsKey: "catDocsOut",
   },
   {
     key: "catSheets",
     inputs: "XLSX, ODS",
-    outputs: "CSV, TSV, JSON, YAML, XML, XLSX, HTML, MD, PDF, TXT, ZIP, GZ",
+    outputsKey: "catSheetsOut",
   },
   {
     key: "catData",
     inputs: "JSON, YAML, TOML, XML, CSV, TSV, INI, .ENV, NDJSON (.jsonl)",
-    outputs: "JSON, YAML, TOML, XML, CSV, TSV, INI, ENV, JSONL, XLSX, HTML, MD, PDF, TXT",
+    outputsKey: "catDataOut",
   },
   {
     key: "catArchives",
     inputs: "ZIP, TAR, TAR.GZ (.tgz), GZ",
-    outputs: "ZIP, TAR, TAR.GZ, GZ, descompresión local segura",
+    outputsKey: "catArchivesOut",
   },
   {
     key: "catMedia",
     inputs: "MP3, WAV, OGG, FLAC, M4A, MP4, WebM, MOV",
-    outputs: "WAV (PCM 16-bit), AIFF, RAW PCM, fotograma PNG/JPG/WebP (desde video)",
+    outputsKey: "catMediaOut",
   },
 ] as const;
 
@@ -391,7 +391,7 @@ export default function UniversalConverter({ onOpenStudio, onError }: Props) {
             <div key={group.key} className="catalog-item">
               <strong>{t(group.key)}</strong>
               <small className="muted">{group.inputs}</small>
-              <small className="catalog-arrow">→ {group.outputs}</small>
+              <small className="catalog-arrow">→ {t(group.outputsKey)}</small>
             </div>
           ))}
         </div>

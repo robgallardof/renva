@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 84" role="img" aria-label="Renva footer">
+  <rect width="1200" height="84" rx="16" fill="#ffffff" stroke="#dfe4da" stroke-width="1.2"/>
+  <rect x="0" y="80" width="1200" height="4" rx="2" fill="#3d7a36"/>
+  <text x="36" y="49" font-family="Segoe UI, system-ui, sans-serif" font-size="22" font-weight="800" fill="#171b19">renva</text>
+  <text x="116" y="48" font-family="Segoe UI, system-ui, sans-serif" font-size="14" fill="#5d6861">Your files never leave your device · Rust + Tauri v2 + WebAssembly</text>
+  <text x="1164" y="48" text-anchor="end" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" fill="#3d7a36">MIT License</text>
+</svg>
