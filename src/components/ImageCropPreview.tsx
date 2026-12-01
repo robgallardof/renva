@@ -180,7 +180,7 @@ export default function ImageCropPreview({ imageUrl, crop, onChange }: Props) {
                   width={box.w * 100}
                   height={box.h * 100}
                   fill="none"
-                  stroke="#c9f081"
+                  stroke="#38bdf8"
                   strokeWidth={0.7}
                   strokeDasharray="2 1.2"
                 />

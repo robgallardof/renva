@@ -1,28 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" role="img" aria-label="Renva">
   <defs>
     <linearGradient id="g-dark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#141617"/>
-      <stop offset="100%" stop-color="#191c1e"/>
+      <stop offset="0%" stop-color="#0f1318"/>
+      <stop offset="100%" stop-color="#151b22"/>
+    </linearGradient>
+    <linearGradient id="bar-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#56d8ff"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="mark-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#56d8ff"/>
+      <stop offset="55%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#6366f1"/>
     </linearGradient>
   </defs>
-  <rect width="1200" height="260" rx="22" fill="url(#g-dark)" stroke="#282d30" stroke-width="1.5"/>
-  <rect x="0" y="0" width="8" height="260" rx="4" fill="#c9f081"/>
-  <g transform="translate(56 58)">
-    <rect width="84" height="84" rx="20" fill="#111314" stroke="#c9f081" stroke-width="2"/>
-    <path d="M25 60V24h21c10 0 16 5.4 16 13.5 0 6.2-3.7 10.9-9.8 12.6L64 60H52.5L42.2 48.2H35V60H25zm10-20h10.5c4.2 0 6.7-2 6.7-5.5s-2.5-5.3-6.7-5.3H35V40z" fill="#c9f081"/>
+  <rect width="1200" height="260" rx="22" fill="url(#g-dark)" stroke="#242f3c" stroke-width="1.5"/>
+  <rect x="0" y="0" width="8" height="260" rx="4" fill="url(#bar-dark)"/>
+  <g transform="translate(52 56) scale(0.68)">
+    <rect x="6" y="6" width="116" height="116" rx="28" fill="#0f151e" stroke="url(#mark-dark)" stroke-width="3"/>
+    <path d="M84 22h12a10 10 0 0 1 10 10v12l-22-22z" fill="#38bdf8" fill-opacity="0.18"/>
+    <path d="M84 22v12a10 10 0 0 0 10 10h12" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M35 94V34h31.5c14.8 0 24 8.2 24 20.6 0 9.6-5.6 16.9-14.6 19.6L94 94H76.5L60.8 75.5H49.5V94H35zm14.5-30.2h15.6c6.6 0 10.6-3.3 10.6-9s-4-8.8-10.6-8.8H49.5v17.8z" fill="url(#mark-dark)"/>
+    <circle cx="93" cy="34" r="4" fill="#56d8ff"/>
   </g>
-  <text x="164" y="106" font-family="Segoe UI, system-ui, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.5" fill="#eef1f2">renva</text>
-  <rect x="330" y="72" width="214" height="30" rx="15" fill="#202522" stroke="#c9f081" stroke-opacity="0.45"/>
-  <text x="437" y="92" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" fill="#c9f081">Rust Desktop + WASM PWA</text>
-  <text x="164" y="142" font-family="Segoe UI, system-ui, sans-serif" font-size="20" fill="#9aa4a9">Local-first universal converter (40+ formats), lossless HD image studio &amp; visual PDF editor.</text>
+  <text x="164" y="106" font-family="Segoe UI, system-ui, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.5" fill="#eef4fa">renva</text>
+  <rect x="330" y="72" width="214" height="30" rx="15" fill="#142433" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="437" y="92" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" fill="#38bdf8">Rust Desktop + WASM PWA</text>
+  <text x="164" y="142" font-family="Segoe UI, system-ui, sans-serif" font-size="20" fill="#93a4b8">Local-first universal converter (40+ formats), lossless HD image studio &amp; visual PDF editor.</text>
   <g transform="translate(164 172)" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">
-    <rect x="0" y="0" width="142" height="30" rx="8" fill="#191c1e" stroke="#282d30"/>
-    <text x="71" y="20" text-anchor="middle" fill="#eef1f2">100% On-Device</text>
-    <rect x="154" y="0" width="148" height="30" rx="8" fill="#191c1e" stroke="#282d30"/>
-    <text x="228" y="20" text-anchor="middle" fill="#eef1f2">Zero Uploads</text>
-    <rect x="314" y="0" width="176" height="30" rx="8" fill="#191c1e" stroke="#282d30"/>
-    <text x="402" y="20" text-anchor="middle" fill="#eef1f2">Lossless HD + Upscale</text>
-    <rect x="502" y="0" width="170" height="30" rx="8" fill="#191c1e" stroke="#282d30"/>
-    <text x="587" y="20" text-anchor="middle" fill="#eef1f2">PDF Editor &amp; AES-128</text>
+    <rect x="0" y="0" width="142" height="30" rx="8" fill="#151b22" stroke="#242f3c"/>
+    <text x="71" y="20" text-anchor="middle" fill="#eef4fa">100% On-Device</text>
+    <rect x="154" y="0" width="148" height="30" rx="8" fill="#151b22" stroke="#242f3c"/>
+    <text x="228" y="20" text-anchor="middle" fill="#eef4fa">Zero Uploads</text>
+    <rect x="314" y="0" width="176" height="30" rx="8" fill="#151b22" stroke="#242f3c"/>
+    <text x="402" y="20" text-anchor="middle" fill="#eef4fa">Lossless HD + Upscale</text>
+    <rect x="502" y="0" width="170" height="30" rx="8" fill="#151b22" stroke="#242f3c"/>
+    <text x="587" y="20" text-anchor="middle" fill="#eef4fa">PDF Editor &amp; AES-128</text>
   </g>
 </svg>
